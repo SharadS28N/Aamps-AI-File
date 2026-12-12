@@ -4,6 +4,7 @@ openrouter-api.txt
 LOGIN-CONTEXT.md
 .env
 .env.*
+!.env.example
 *.pem
 *.key
 *.crt
