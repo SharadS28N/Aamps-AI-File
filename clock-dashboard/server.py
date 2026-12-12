@@ -52,6 +52,44 @@ current_screen_view = "clock"  # "clock", "calendar", "commandroom", "telemetry"
 current_spotlight = {"active": False, "title": "", "body": "", "badge": "JARVIS DISPLAY", "qr_url": ""}
 remote_dialogue_history = []
 remote_history_lock = threading.RLock()
+JARVIS_API_TOKEN = os.environ.get("JARVIS_API_TOKEN", "").strip()
+
+
+def _load_agent_modules():
+    local_scripts = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
+    for sd_path in (local_scripts, "/srv/company-storage/openjarvis/src/scripts"):
+        if os.path.exists(sd_path) and sd_path not in sys.path:
+            sys.path.insert(0, sd_path)
+    import agentic_engine as ae
+    import hardware_control as hc
+    import jarvis_mcp_server as mcp
+    return ae, hc, mcp
+
+
+def _build_openapi_spec(host_header: str) -> dict:
+    return {
+        "openapi": "3.1.0",
+        "info": {
+            "title": "Jarvis Agentic OS & Softwarica Command Room API",
+            "version": "1.0.0",
+            "description": "Full CRUD, P2P Blockchain, Email/Event Automation, Code Sharing, and HTTP JSON-RPC MCP API.",
+        },
+        "servers": [{"url": f"http://{host_header}"}],
+        "paths": {
+            "/api/v1/activity": {"get": {"summary": "Full activity snapshot (events, files, email, P2P, view)"}},
+            "/api/v1/tools": {"get": {"summary": "List all registered MCP tools"}},
+            "/api/v1/mcp": {"post": {"summary": "JSON-RPC 2.0 MCP endpoint (initialize, tools/list, tools/call)"}},
+            "/api/v1/execute": {"post": {"summary": "Execute prompt or direct tool call"}},
+            "/api/v1/events": {"get": {"summary": "List events/meetings"}, "post": {"summary": "Create event/meeting"}},
+            "/api/v1/events/update": {"post": {"summary": "Update event/meeting by id"}},
+            "/api/v1/events/delete": {"post": {"summary": "Delete event/meeting by id"}},
+            "/api/v1/files": {"get": {"summary": "List shared code/files"}, "post": {"summary": "Write and share code file"}},
+            "/api/files/{filename}": {"get": {"summary": "Download shared code/file"}},
+            "/api/v1/email/scan": {"post": {"summary": "Scan unread emails and auto-schedule meetings/events"}},
+            "/api/p2p/chain": {"get": {"summary": "Get P2P blockchain snapshot"}},
+            "/api/p2p/rogue": {"post": {"summary": "Simulate forged rogue override rejection"}},
+        },
+    }
 
 # In-memory weather cache
 cached_weather = {
@@ -555,6 +593,51 @@ class ClockRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.send_json(cmd_engine.get_state() if cmd_engine else {})
         elif clean_path == "/api/p2p/chain":
             self.send_json(cmd_engine.p2p.get_snapshot() if cmd_engine else {})
+        elif clean_path == "/api/v1/openapi.json":
+            host_hdr = self.headers.get("Host") or f"{get_lan_ip()}:{PORT}"
+            self.send_json(_build_openapi_spec(host_hdr))
+            return
+        elif clean_path == "/api/v1/tools":
+            _, _, mcp = _load_agent_modules()
+            self.send_json({"count": len(mcp.TOOLS), "tools": mcp.TOOLS})
+            return
+        elif clean_path == "/api/v1/events":
+            ae, _, _ = _load_agent_modules()
+            self.send_json({"events": ae.list_events()})
+            return
+        elif clean_path == "/api/v1/files":
+            ae, _, _ = _load_agent_modules()
+            self.send_json({"files": ae.list_shared_files()})
+            return
+        elif clean_path.startswith("/api/files/"):
+            ae, _, _ = _load_agent_modules()
+            fname = os.path.basename(urllib.parse.unquote(clean_path[len("/api/files/"):]))
+            fpath = os.path.join(ae.SHARED_CODE_DIR, fname)
+            if not os.path.isfile(fpath):
+                self.send_json({"status": "error", "message": "File not found"}, 404)
+                return
+            with open(fpath, "rb") as f:
+                raw = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+        elif clean_path == "/api/v1/activity":
+            ae, _, mcp = _load_agent_modules()
+            self.send_json({
+                "status": "ok",
+                "view": current_screen_view,
+                "spotlight": current_spotlight,
+                "email": ae.get_email_config_status(),
+                "events": ae.list_events(25),
+                "shared_files": ae.list_shared_files(),
+                "tools_count": len(mcp.TOOLS),
+                "p2p": cmd_engine.p2p.get_snapshot() if cmd_engine else {},
+            })
+            return
         elif clean_path == "/api/p2p/node.py":
             node_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "p2p_node.py")
             if not os.path.exists(node_path):
@@ -1126,6 +1209,104 @@ class ClockRequestHandler(http.server.SimpleHTTPRequestHandler):
             mac = body.get("mac") or "C0:D5:E2:38:B9:14"
             result = forward_pi_post("/api/bluetooth/connect", {"mac": mac}, timeout=6.0)
             self.send_json(result)
+        elif clean_path == "/api/v1/mcp":
+            if JARVIS_API_TOKEN and self.headers.get("Authorization") != f"Bearer {JARVIS_API_TOKEN}":
+                self.send_json({"jsonrpc": "2.0", "id": None, "error": {"code": -32001, "message": "Unauthorized"}}, 401)
+                return
+            body = read_body()
+            req_id = body.get("id")
+            method = body.get("method")
+            params = body.get("params") or {}
+            _, _, mcp = _load_agent_modules()
+            if method == "initialize":
+                self.send_json({
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "protocolVersion": "2025-03-26",
+                        "capabilities": {"tools": {}},
+                        "serverInfo": {"name": "jarvis-command-room-mcp", "version": "4.0.0"},
+                    },
+                })
+                return
+            elif method == "tools/list":
+                self.send_json({"jsonrpc": "2.0", "id": req_id, "result": {"tools": mcp.TOOLS}})
+                return
+            elif method == "tools/call":
+                try:
+                    out = mcp.handle_call(params.get("name"), params.get("arguments") or {})
+                    txt = json.dumps(out, indent=2) if isinstance(out, (dict, list)) else str(out)
+                    self.send_json({"jsonrpc": "2.0", "id": req_id, "result": {"content": [{"type": "text", "text": txt}]}})
+                except Exception as e:
+                    self.send_json({"jsonrpc": "2.0", "id": req_id, "error": {"code": -32603, "message": str(e)}})
+                return
+            self.send_json({"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Method not found: {method}"}}, 400)
+            return
+
+        elif clean_path == "/api/v1/execute":
+            if JARVIS_API_TOKEN and self.headers.get("Authorization") != f"Bearer {JARVIS_API_TOKEN}":
+                self.send_json({"status": "error", "message": "Unauthorized"}, 401)
+                return
+            body = read_body()
+            _, hc, mcp = _load_agent_modules()
+            if body.get("tool"):
+                try:
+                    res = mcp.handle_call(body["tool"], body.get("args") or {})
+                    self.send_json({"status": "ok", "tool": body["tool"], "result": res})
+                except Exception as e:
+                    self.send_json({"status": "error", "message": str(e)}, 400)
+                return
+            prompt = (body.get("prompt") or "").strip()
+            if not prompt:
+                self.send_json({"status": "error", "message": "Provide 'prompt' or 'tool'"}, 400)
+                return
+            quick = hc.execute_quick_intent(prompt)
+            self.send_json({"status": "ok", "handled": quick is not None, "response": quick or ""})
+            return
+
+        elif clean_path == "/api/v1/events":
+            ae, _, _ = _load_agent_modules()
+            body = read_body()
+            title = (body.get("title") or "").strip()
+            start_time = (body.get("start_time") or "").strip()
+            if not title or not start_time:
+                self.send_json({"status": "error", "message": "title and start_time required"}, 400)
+                return
+            ev = ae.create_event(title, start_time, body.get("end_time", ""), body.get("location", ""), body.get("notes", ""), body.get("source", "api"))
+            self.send_json({"status": "ok", "event": ev})
+            return
+
+        elif clean_path == "/api/v1/events/update":
+            ae, _, _ = _load_agent_modules()
+            body = read_body()
+            ev = ae.update_event(int(body.get("id", 0)), body)
+            if not ev:
+                self.send_json({"status": "error", "message": "Event not found or no valid fields"}, 404)
+                return
+            self.send_json({"status": "ok", "event": ev})
+            return
+
+        elif clean_path == "/api/v1/events/delete":
+            ae, _, _ = _load_agent_modules()
+            body = read_body()
+            ok = ae.delete_event(int(body.get("id", 0)))
+            self.send_json({"status": "ok" if ok else "not_found", "deleted": ok})
+            return
+
+        elif clean_path == "/api/v1/files":
+            ae, _, _ = _load_agent_modules()
+            body = read_body()
+            host_hdr = self.headers.get("Host") or f"{get_lan_ip()}:{PORT}"
+            res = ae.write_and_share_code(body.get("filename", "snippet.py"), body.get("content", ""), base_url=f"http://{host_hdr}")
+            self.send_json({"status": "ok", "file": res})
+            return
+
+        elif clean_path == "/api/v1/email/scan":
+            ae, _, _ = _load_agent_modules()
+            created = ae.scan_inbox_for_events(limit=8)
+            self.send_json({"status": "ok", "scheduled_events": created, "count": len(created)})
+            return
+
         elif clean_path == "/api/devices/bluetooth/disconnect":
             body = read_body()
             mac = body.get("mac") or "C0:D5:E2:38:B9:14"
@@ -1141,6 +1322,11 @@ class ThreadedTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
 
 if __name__ == "__main__":
+    try:
+        _ae, _, _ = _load_agent_modules()
+        _ae.start_email_monitor(interval_sec=300)
+    except Exception:
+        pass
     with ThreadedTCPServer(("", PORT), ClockRequestHandler) as httpd:
         print(f"Clock Dashboard Server running on port {PORT} (Pi music: {PI_BASE_URL})")
         try:

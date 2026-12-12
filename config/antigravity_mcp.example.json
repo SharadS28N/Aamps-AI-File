@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "jarvis-http": {
+      "url": "http://100.86.58.47:8088/api/v1/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_OPTIONAL_JARVIS_API_TOKEN"
+      }
+    },
+    "jarvis-ssh-stdio": {
+      "command": "ssh",
+      "args": [
+        "aamps@100.86.58.47",
+        "/srv/company-storage/openjarvis/src/.venv/bin/python",
+        "/srv/company-storage/openjarvis/src/scripts/jarvis_mcp_server.py"
+      ]
+    }
+  }
+}
