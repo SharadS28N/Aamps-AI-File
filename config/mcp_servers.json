@@ -1,0 +1,7 @@
+[
+  {
+    "name": "jarvis-system",
+    "command": "/srv/company-storage/openjarvis/src/.venv/bin/python",
+    "args": ["/srv/company-storage/openjarvis/src/scripts/jarvis_mcp_server.py"]
+  }
+]

@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="color-scheme" content="dark">
+<title>Softwarica Command Room | P2P Validator Node</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;width:100%;min-height:100%;background:#050505;color:#eee;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+body{display:flex;flex-direction:column;align-items:center;padding:22px 16px 44px}
+.container{width:100%;max-width:460px;display:flex;flex-direction:column;gap:16px}
+.header{text-align:center;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,0.08)}
+.partners{font-size:10px;letter-spacing:.22em;color:#c2b7a3;text-transform:uppercase;margin-bottom:6px}
+.title{font-size:22px;font-weight:200;letter-spacing:.08em;color:#eee;margin:0}
+.subtitle{font-size:11px;color:#777;margin-top:4px;letter-spacing:.06em}
+.card{background:rgba(16,16,19,0.92);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.card-tag{font-size:10px;letter-spacing:.2em;color:#c2b7a3;text-transform:uppercase;font-weight:500}
+.welcome-text{font-size:13px;line-height:1.55;color:#bbb;font-weight:300;margin:0}
+.prog-row{display:flex;justify-content:space-between;font-size:11.5px;color:#888;font-variant-numeric:tabular-nums}
+.prog-track{width:100%;height:8px;background:rgba(255,255,255,0.06);border-radius:999px;overflow:hidden}
+.prog-fill{height:100%;width:0%;background:linear-gradient(90deg,#c2b7a3,#e5dac6);transition:width 0.35s ease}
+.big-btn{width:100%;padding:13px 16px;border-radius:8px;font-size:12px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.04);color:#eee;display:flex;align-items:center;justify-content:center;gap:8px;transition:all .15s}
+.big-btn:active{transform:scale(0.98)}
+.btn-primary{background:rgba(194,183,163,0.15);border-color:rgba(194,183,163,0.55);color:#fff}
+.btn-danger{background:rgba(239,68,68,0.12);border-color:rgba(248,113,113,0.45);color:#fca5a5}
+.btn-safe{background:rgba(16,185,129,0.1);border-color:rgba(52,211,153,0.4);color:#a7f3d0}
+.input-row{display:flex;gap:8px}
+.input-box{flex:1;background:#0c0c0f;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:10px 12px;color:#eee;font-size:12px;outline:none}
+.status-banner{padding:10px 12px;border-radius:8px;background:rgba(194,183,163,0.1);border:1px solid rgba(194,183,163,0.35);font-size:12px;color:#e5dac6;text-align:center;display:none}
+.chain-list{display:flex;flex-direction:column;gap:6px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:#aaa;max-height:160px;overflow-y:auto}
+.chain-item{padding:7px 9px;border-radius:6px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);display:flex;justify-content:space-between;gap:8px}
+.cmd-snippet{background:#0a0a0c;border:1px solid rgba(255,255,255,0.08);border-radius:6px;padding:9px 10px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;color:#c2b7a3;word-break:break-all}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="partners">Robotics &amp; AI Club × Creative Tech Club · IT Club of Softwarica</div>
+    <h1 class="title">SOFTWARICA COMMAND ROOM</h1>
+    <div class="subtitle">COMMAND ROOM NODE · Your Voice, Your Room, Your Private Chain</div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <span class="card-tag" id="a-phase">STANDBY</span>
+      <span id="a-peers-badge" style="font-size:10px;color:#888;letter-spacing:.1em;">3 PEERS ONLINE</span>
+    </div>
+    <p class="welcome-text" id="a-welcome-msg">Welcome to the Softwarica Command Room. Join the live Peer-to-Peer blockchain mesh below.</p>
+    <div class="status-banner" id="a-feedback">Action transmitted</div>
+  </div>
+
+  <!-- Join P2P Validator Mesh -->
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <span class="card-tag">P2P VALIDATOR NODE</span>
+      <span id="a-node-status" style="font-size:10px;color:#777;letter-spacing:.1em;">DISCONNECTED</span>
+    </div>
+    <div class="input-row">
+      <input class="input-box" id="inp-node-name" type="text" placeholder="Your name / laptop ID (e.g. Sharad-Node)">
+      <button class="big-btn btn-primary" id="btn-join-mesh" style="width:auto;padding:10px 14px;">JOIN</button>
+    </div>
+    <div class="prog-row">
+      <span>Consensus Approvals</span>
+      <span id="a-sig-count" style="color:#eee;">0 / 20</span>
+    </div>
+    <div class="prog-track"><div class="prog-fill" id="a-sig-bar"></div></div>
+
+    <button class="big-btn btn-primary" id="btn-cast-vote">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="20 6 9 17 4 12"/></svg>
+      Sign &amp; Approve Transaction
+    </button>
+    <button class="big-btn btn-danger" id="btn-rogue-attack">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      Test Rogue Forged Override
+    </button>
+    <button class="big-btn btn-safe" id="btn-reject-block">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      Restore Verified Consensus
+    </button>
+  </div>
+
+  <!-- Live SHA-256 Chain Explorer -->
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <span class="card-tag">LIVE P2P LEDGER (SHA-256)</span>
+      <span id="a-chain-valid" style="font-size:10px;color:#4ade80;letter-spacing:.1em;">VERIFIED</span>
+    </div>
+    <div class="chain-list" id="a-chain-list">
+      <div class="chain-item"><span>#0 GENESIS</span><span>00000000...</span></div>
+    </div>
+    <div style="font-size:10px;color:#777;letter-spacing:.1em;">JOIN FROM STUDENT LAPTOP TERMINAL (ZERO DEPS):</div>
+    <div class="cmd-snippet" id="a-cli-cmd">curl -s http://127.0.0.1:8088/api/p2p/node.py | python3 - --hub http://127.0.0.1:8088</div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+let joinedNodeId = '';
+
+const hostBase = `${window.location.protocol}//${window.location.host}`;
+$('a-cli-cmd').textContent = `curl -s ${hostBase}/api/p2p/node.py | python3 - --hub ${hostBase} --name StudentNode`;
+
+function showFeedback(text){
+  const el = $('a-feedback');
+  el.textContent = text;
+  el.style.display = 'block';
+  setTimeout(() => { el.style.display = 'none'; }, 3200);
+}
+
+async function postJson(url, payload){
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload || {})
+  });
+  return res.json();
+}
+
+$('btn-join-mesh').onclick = async () => {
+  const raw = ($('inp-node-name').value || '').trim() || `Phone-${Math.floor(100 + Math.random()*899)}`;
+  try {
+    const res = await postJson('/api/p2p/join', { node_id: raw, client_type: 'phone', role: 'STUDENT_VALIDATOR' });
+    joinedNodeId = res.peer ? res.peer.node_id : raw;
+    $('a-node-status').textContent = `ACTIVE · ${joinedNodeId}`;
+    $('a-node-status').style.color = '#4ade80';
+    showFeedback(`Joined P2P mesh as ${joinedNodeId}`);
+  } catch(e){ showFeedback('Failed to join mesh.'); }
+};
+
+$('btn-cast-vote').onclick = async () => {
+  const signer = joinedNodeId || 'student-browser';
+  const d = await postJson('/api/command-room/event', { action: 'VOTE', count: 1, signer });
+  if(d.state) renderState(d.state);
+  showFeedback('Signed vote committed to P2P block!');
+};
+
+$('btn-rogue-attack').onclick = async () => {
+  const attacker = joinedNodeId || 'rogue-student';
+  const d = await postJson('/api/p2p/rogue', { command: 'SHUTDOWN_LIGHTS', attacker, narrate: true });
+  if(d.state) renderState(d.state);
+  showFeedback('Rogue forged transaction rejected by P2P validators!');
+};
+
+$('btn-reject-block').onclick = async () => {
+  const d = await postJson('/api/command-room/event', { action: 'REJECT_BAD_BLOCK' });
+  if(d.state) renderState(d.state);
+  showFeedback('Verified consensus restored.');
+};
+
+setInterval(() => {
+  if(joinedNodeId) postJson('/api/p2p/heartbeat', { node_id: joinedNodeId }).catch(() => {});
+}, 25000);
+
+function renderState(data){
+  if(!data) return;
+  const v = data.vault || {};
+  const p2p = data.p2p || {};
+  $('a-phase').textContent = (data.phase_title || 'STANDBY').toUpperCase();
+  if(data.welcome && data.welcome.message) $('a-welcome-msg').textContent = data.welcome.message;
+  $('a-sig-count').textContent = `${v.signatures || 0} / ${v.target_signatures || 20}`;
+  $('a-sig-bar').style.width = `${v.percentage || 0}%`;
+  $('a-peers-badge').textContent = `${p2p.peers_online || 3} PEERS ONLINE`;
+  $('a-chain-valid').textContent = p2p.chain_valid !== false ? `CHAIN VALID (${p2p.chain_length || 1} BLKS)` : 'BROKEN';
+
+  const list = $('a-chain-list');
+  if(list && Array.isArray(p2p.recent_blocks)){
+    list.innerHTML = '';
+    p2p.recent_blocks.forEach(b => {
+      const row = document.createElement('div');
+      row.className = 'chain-item';
+      const cmd = (b.tx && b.tx.command) || 'TX';
+      const h = (b.block_hash || '').slice(0, 14);
+      row.innerHTML = `<span>#${b.index} ${cmd}</span><span>${h}...</span>`;
+      list.appendChild(row);
+    });
+  }
+}
+
+if(window.__INITIAL_COMMAND_ROOM__) renderState(window.__INITIAL_COMMAND_ROOM__);
+try {
+  const es = new EventSource('/api/command-room/events');
+  es.onmessage = e => { try { renderState(JSON.parse(e.data)); } catch(err){} };
+} catch(e){}
+</script>
+</body>
+</html>

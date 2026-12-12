@@ -1,0 +1,12 @@
+[Unit]
+Description=Company Server Automated Daily Backup
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/company-backup.sh
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,38 @@
+# Secrets & API Keys (NEVER commit)
+gemini-api.txt
+openrouter-api.txt
+LOGIN-CONTEXT.md
+.env
+.env.*
+*.pem
+*.key
+*.crt
+email.json
+config/email.json
+portable/config.json
+
+# Private session/local context & diagnostics
+ANTIGRAVITY-CONTEXT.md
+context.md
+where-we-left.txt
+screen.png
+diagnostics/
+data/
+clock-dashboard/backups/
+*.bak
+*.before-*
+*.broken-*
+*.log
+
+# Python / Runtime caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+tts_cache/
+*.db
+*.sqlite
+timers.json
+reminders.json
+todos.json
+family.json

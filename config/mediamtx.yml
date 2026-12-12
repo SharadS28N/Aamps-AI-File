@@ -1,0 +1,33 @@
+logLevel: info
+
+rtsp: true
+rtspAddress: 100.86.58.47:8554
+rtspTransports: [tcp]
+
+rtmp: false
+hls: false
+webrtc: true
+webrtcAddress: 100.86.58.47:8889
+srt: false
+moq: false
+
+authMethod: internal
+authInternalUsers:
+  - user: publisher
+    pass: "aampsservercam"
+    ips: ['127.0.0.1', '::1', '100.86.58.47']
+    permissions:
+      - action: publish
+        path: cctv
+  - user: viewer
+    pass: "aampsservercam"
+    ips: []
+    permissions:
+      - action: read
+        path: cctv
+
+paths:
+  cctv:
+    runOnDemand: /usr/bin/ffmpeg -hide_banner -loglevel warning -f v4l2 -input_format mjpeg -video_size 1280x720 -framerate 15 -i /dev/video0 -an -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 15 -b:v 1500k -f rtsp -rtsp_transport tcp rtsp://publisher:aampsservercam@100.86.58.47:8554/cctv
+    runOnDemandRestart: yes
+    runOnDemandCloseAfter: 10s

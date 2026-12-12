@@ -1,0 +1,24 @@
+# OpenJarvis Production Configuration for HP Pavilion Server
+[engine]
+default = "ollama"
+
+[engine.ollama]
+host = "http://127.0.0.1:11434"
+
+[intelligence]
+default_model = "qwen2.5:1.5b"
+fallback_model = "openrouter/auto"
+temperature = 0.7
+max_tokens = 2048
+
+[server]
+host = "0.0.0.0"
+port = 8000
+agent = "orchestrator"
+
+[tools.mcp]
+enabled = true
+servers = "/home/aamps/.openjarvis/mcp_servers.json"
+
+[security]
+enabled = false

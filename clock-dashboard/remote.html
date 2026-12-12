@@ -1,0 +1,993 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="color-scheme" content="dark">
+  <title>AAMPS | Pocket Controller</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      background: #060607;
+      color: #ddd;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, sans-serif
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 18px 16px;
+      user-select: none
+    }
+
+    .container {
+      width: 100%;
+      max-width: 440px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, .07)
+    }
+
+    .brand {
+      font-size: 11px;
+      letter-spacing: .3em;
+      color: #777
+    }
+
+    .title {
+      font-size: 17px;
+      font-weight: 400;
+      letter-spacing: .14em;
+      color: #eee;
+      margin-top: 4px
+    }
+
+    /* Screen View Controller */
+    .card {
+      background: rgba(20, 20, 24, .85);
+      border: 1px solid rgba(255, 255, 255, .08);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px
+    }
+
+    .card-label {
+      font-size: 10px;
+      letter-spacing: .2em;
+      color: #777;
+      text-transform: uppercase
+    }
+
+    .view-toggle-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px
+    }
+
+    .view-btn {
+      background: rgba(255, 255, 255, .03);
+      border: 1px solid rgba(255, 255, 255, .1);
+      color: #888;
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-size: 11px;
+      letter-spacing: .14em;
+      cursor: pointer;
+      transition: all .18s;
+      text-align: center
+    }
+
+    .view-btn.active {
+      background: rgba(194, 183, 163, .14);
+      border-color: #c2b7a3;
+      color: #fff;
+      font-weight: 500
+    }
+
+    .view-btn:active {
+      transform: scale(.97)
+    }
+
+    /* Now Playing Card */
+    .track-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px
+    }
+
+    .track-app {
+      font-size: 9.5px;
+      letter-spacing: .22em;
+      color: #c2b7a3;
+      text-transform: uppercase
+    }
+
+    .track-title {
+      font-size: 14px;
+      letter-spacing: .04em;
+      color: #eee;
+      font-weight: 400;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap
+    }
+
+    .track-time {
+      font-size: 11px;
+      color: #666;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: .06em
+    }
+
+    .playback-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      margin-top: 4px
+    }
+
+    .p-btn {
+      background: rgba(255, 255, 255, .04);
+      border: 1px solid rgba(255, 255, 255, .12);
+      color: #ccc;
+      border-radius: 8px;
+      padding: 10px 20px;
+      font-size: 15px;
+      cursor: pointer;
+      transition: all .15s
+    }
+
+    .p-btn.large {
+      padding: 12px 28px;
+      font-size: 18px;
+      background: rgba(194, 183, 163, .12);
+      border-color: rgba(194, 183, 163, .3);
+      color: #eee
+    }
+
+    .p-btn:active {
+      transform: scale(.94)
+    }
+
+    .vol-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 6px;
+      background: rgba(255, 255, 255, .02);
+      padding: 8px 12px;
+      border-radius: 8px
+    }
+
+    .vol-text {
+      font-size: 11px;
+      letter-spacing: .1em;
+      color: #888
+    }
+
+    .vol-buttons {
+      display: flex;
+      align-items: center;
+      gap: 8px
+    }
+
+    .vol-btn {
+      background: #18181c;
+      border: 1px solid #333;
+      color: #bbb;
+      width: 32px;
+      height: 32px;
+      border-radius: 6px;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer
+    }
+
+    .vol-btn:active {
+      transform: scale(.92)
+    }
+
+    /* Output Routing */
+    .output-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px
+    }
+
+    .out-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(255, 255, 255, .03);
+      border: 1px solid rgba(255, 255, 255, .08);
+      padding: 10px 14px;
+      border-radius: 8px;
+      color: #999;
+      font-size: 12px;
+      letter-spacing: .06em;
+      cursor: pointer;
+      transition: all .18s
+    }
+
+    .out-btn.active {
+      background: rgba(194, 183, 163, .12);
+      border-color: #c2b7a3;
+      color: #fff
+    }
+
+    .out-badge {
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, .06);
+      color: #666;
+      letter-spacing: .1em
+    }
+
+    .out-btn.active .out-badge {
+      background: #c2b7a3;
+      color: #000;
+      font-weight: 600
+    }
+
+    /* Bluetooth Phone Connect */
+    .bt-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px
+    }
+
+    .bt-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(255, 255, 255, .025);
+      border: 1px solid rgba(255, 255, 255, .06);
+      padding: 10px 12px;
+      border-radius: 8px
+    }
+
+    .bt-name {
+      font-size: 12px;
+      color: #ddd;
+      letter-spacing: .04em
+    }
+
+    .bt-btn {
+      background: #1c1c22;
+      border: 1px solid #444;
+      color: #bbb;
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-size: 11px;
+      letter-spacing: .08em;
+      cursor: pointer
+    }
+
+    .bt-btn.connected {
+      background: #c2b7a3;
+      color: #000;
+      border-color: #c2b7a3;
+      font-weight: 600
+    }
+
+    .action-btn {
+      background: rgba(255, 255, 255, .04);
+      border: 1px solid rgba(255, 255, 255, .1);
+      color: #bbb;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 11px;
+      letter-spacing: .1em;
+      cursor: pointer;
+      width: 100%;
+      text-align: center;
+      transition: all .18s
+    }
+
+    .action-btn:active {
+      transform: scale(.97)
+    }
+
+    .chip-btn {
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #aaa;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 10.5px;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      transition: all 0.15s
+    }
+
+    .chip-btn:hover,
+    .chip-btn:active {
+      background: rgba(194, 183, 163, 0.14);
+      border-color: #c2b7a3;
+      color: #fff;
+      transform: scale(0.97)
+    }
+
+    .footer-note {
+      font-size: 10px;
+      letter-spacing: .14em;
+      color: #444;
+      text-align: center;
+      margin-top: 10px
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="brand">AAMPS SYSTEM</div>
+      <div class="title">SERVER REMOTE</div>
+    </div>
+
+    <!-- Screen View Selector -->
+    <div class="card">
+      <div class="card-label">STAGE PROJECTOR SCREEN VIEW</div>
+      <div class="view-toggle-grid" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
+        <button class="view-btn active" id="vbtn-clock">NIGHT CLOCK</button>
+        <button class="view-btn" id="vbtn-calendar">CALENDAR</button>
+        <button class="view-btn" id="vbtn-cmdroom">COMMAND ROOM</button>
+        <button class="view-btn" id="vbtn-telemetry">TELEMETRY</button>
+      </div>
+    </div>
+
+    <!-- Jarvis Assistant Controller Card (Primary Everyday UX) -->
+    <div class="card" id="r-assistant-card">
+      <div class="card-label">JARVIS ASSISTANT</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span id="r-jarvis-dot"
+            style="width:10px;height:10px;border-radius:50%;background:#c2b7a3;display:inline-block;transition:all 0.3s;"></span>
+          <span id="r-jarvis-status"
+            style="font-size:11px;letter-spacing:0.16em;color:#ccc;text-transform:uppercase;">STANDBY</span>
+          <span id="r-jarvis-model"
+            style="font-size:9px;padding:2px 6px;border-radius:4px;background:rgba(255,255,255,0.06);color:#888;letter-spacing:0.1em;display:none;"></span>
+        </div>
+        <button class="p-btn" id="r-btn-wake"
+          style="display:inline-flex;align-items:center;gap:6px;padding:7px 14px;font-size:11px;letter-spacing:0.08em;background:rgba(194,183,163,0.14);border-color:rgba(194,183,163,0.6);color:#eee;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+          WAKE VOICE
+        </button>
+      </div>
+
+      <!-- Active Assistant Output Display -->
+      <div id="r-jarvis-box"
+        style="display:none;background:rgba(0,0,0,0.35);padding:12px 14px;border-radius:10px;font-size:12px;color:#aaa;line-height:1.5;border:1px solid rgba(255,255,255,0.08);">
+        <div id="r-jarvis-query" style="color:#c2b7a3;font-size:11.5px;margin-bottom:6px;font-weight:500;"></div>
+        <div id="r-jarvis-text" style="color:#eee;font-size:12.5px;white-space:pre-wrap;"></div>
+      </div>
+
+      <!-- Interactive Text Chat to Jarvis -->
+      <div style="display:flex;gap:8px;align-items:center;margin-top:2px;">
+        <input id="r-chat-input" type="text" placeholder="Ask Jarvis anything (apps, email, wifi, screen)..."
+          style="flex:1;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:10px 12px;color:#fff;font-size:12px;outline:none;">
+        <button id="r-chat-send"
+          style="background:#c2b7a3;color:#000;border:none;border-radius:8px;padding:10px 16px;font-size:11px;font-weight:600;letter-spacing:0.08em;cursor:pointer;transition:all 0.15s;">SEND</button>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px;">
+        <label
+          style="display:flex;align-items:center;gap:6px;font-size:10.5px;color:#777;cursor:pointer;user-select:none;">
+          <input type="checkbox" id="r-chat-speak"> Speak aloud on laptop
+        </label>
+        <span style="font-size:10px;color:#555;letter-spacing:0.08em;">58 TOOLS READY</span>
+      </div>
+
+      <!-- Quick Action Chips (SVG Icons Only) -->
+      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:4px;">
+        <button class="chip-btn" data-cmd="check my emails" style="display:flex;align-items:center;gap:7px;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#c2b7a3" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+          Check Emails
+        </button>
+        <button class="chip-btn" data-cmd="what is my wifi and network health" style="display:flex;align-items:center;gap:7px;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#c2b7a3" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+          Wi-Fi Health
+        </button>
+        <button class="chip-btn" data-cmd="what are my active reminders and schedule" style="display:flex;align-items:center;gap:7px;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#c2b7a3" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          Schedule
+        </button>
+        <button class="chip-btn" data-cmd="clear all notifications" style="display:flex;align-items:center;gap:7px;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#c2b7a3" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          Clear Alerts
+        </button>
+        <button class="chip-btn" data-cmd="get system specs" style="display:flex;align-items:center;gap:7px;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#c2b7a3" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/></svg>
+          System Specs
+        </button>
+        <button class="chip-btn" data-cmd="play lofi chill beats" style="display:flex;align-items:center;gap:7px;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#c2b7a3" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          Play Lofi
+        </button>
+      </div>
+    </div>
+
+    <!-- Now Playing Card -->
+    <div class="card">
+      <div class="card-label">AUDIO &amp; MEDIA</div>
+      <div class="track-wrap">
+        <div class="track-app" id="r-app">STANDBY</div>
+        <div class="track-title" id="r-title">AUDIO STANDBY</div>
+        <div class="track-time" id="r-time">--:-- / --:--</div>
+      </div>
+      <div class="playback-controls">
+        <button class="p-btn" id="r-prev" title="Previous" aria-label="Previous">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+        </button>
+        <button class="p-btn large" id="r-toggle" title="Play / Pause" aria-label="Play or Pause">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        </button>
+        <button class="p-btn" id="r-next" title="Next" aria-label="Next">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+        </button>
+      </div>
+      <div class="vol-row">
+        <span class="vol-text">VOLUME <span id="r-vol">60%</span></span>
+        <div class="vol-buttons">
+          <button class="vol-btn" id="r-voldown">−</button>
+          <button class="vol-btn" id="r-volup">+</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Collapsible Command Room Base Controls (Hidden by default for clean UX) -->
+    <details class="card" id="r-cmdroom-card" style="border-color:rgba(194,183,163,0.22);">
+      <summary style="list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;">
+        <span class="card-label" style="color:#c2b7a3;font-weight:500;">COMMAND ROOM · STAGE BASE</span>
+        <span id="r-cmd-status-badge"
+          style="font-size:10px;padding:2px 8px;border-radius:4px;background:rgba(194,183,163,0.14);color:#c2b7a3;letter-spacing:0.12em;font-weight:500;">STANDBY</span>
+      </summary>
+      <div style="display:flex;flex-direction:column;gap:12px;margin-top:12px;">
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:#888;margin-bottom:4px;">
+            <span>CONSENSUS BASE</span>
+            <span id="r-cmd-count" style="color:#eee;font-weight:400;font-variant-numeric:tabular-nums;">0 / 20</span>
+          </div>
+          <div style="width:100%;height:6px;background:rgba(255,255,255,0.06);border-radius:999px;overflow:hidden;">
+            <div id="r-cmd-bar"
+              style="width:0%;height:100%;background:linear-gradient(90deg,#c2b7a3,#e5dac6);transition:width 0.3s;"></div>
+          </div>
+        </div>
+
+        <button class="action-btn" id="btn-cmd-welcome"
+          style="background:rgba(194,183,163,0.12);border-color:rgba(194,183,163,0.45);color:#eee;">Activate Command Room (Ignition)</button>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <button class="action-btn" id="btn-act1-blackout">Blackout &amp; Lock</button>
+          <button class="action-btn" id="btn-act1-unlock">Unlock Vault</button>
+          <button class="chip-btn" id="btn-vote-1" style="text-align:center;">+1 Peer Vote</button>
+          <button class="chip-btn" id="btn-vote-5" style="text-align:center;">+5 Peer Votes</button>
+          <button class="action-btn" id="btn-act2-hop">Verify Hop</button>
+          <button class="action-btn" id="btn-act2-tamper" style="border-color:rgba(248,113,113,0.45);color:#fca5a5;">Rogue Forged Attack</button>
+          <button class="action-btn" id="btn-act2-restore" style="grid-column:span 2;">Restore Verified Consensus</button>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(4, 1fr);gap:6px;">
+          <button class="chip-btn" id="btn-squad-1">Node 1</button>
+          <button class="chip-btn" id="btn-squad-2">Node 2</button>
+          <button class="chip-btn" id="btn-squad-3">Node 3</button>
+          <button class="chip-btn" id="btn-squad-4">Node 4</button>
+        </div>
+
+        <div style="display:flex;gap:6px;align-items:center;">
+          <input id="inp-admin-sigs" type="number" min="0" max="20" value="0" placeholder="0-20"
+            style="width:70px;background:#111114;border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:6px 8px;color:#eee;font-size:11px;outline:none;">
+          <button class="chip-btn" id="btn-set-sigs" style="flex:1;text-align:center;color:#c2b7a3;border-color:rgba(194,183,163,0.35);">Admin: Set Signatures</button>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <button class="chip-btn" id="btn-toggle-qr-cfg" style="color:#c2b7a3;border-color:rgba(194,183,163,0.3);">QR &amp; Welcome Setup</button>
+          <button class="chip-btn" id="btn-cmd-reset" style="color:#fca5a5;border-color:rgba(248,113,113,0.3);">Reset Standby</button>
+        </div>
+
+        <div id="r-qr-cfg-panel"
+          style="display:none;flex-direction:column;gap:8px;padding:10px;border-radius:8px;background:rgba(10,10,12,0.85);border:1px solid rgba(255,255,255,0.08);">
+          <div style="font-size:9.5px;letter-spacing:0.16em;color:#c2b7a3;">MODULAR QR &amp; WELCOME SETTINGS</div>
+          <input id="cfg-sol-url" type="text" placeholder="P2P Validator Portal URL (or 'auto')"
+            style="background:#111114;border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:7px 9px;color:#eee;font-size:11px;outline:none;">
+          <input id="cfg-aws-url" type="text" placeholder="AWS URL (or 'auto')"
+            style="background:#111114;border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:7px 9px;color:#eee;font-size:11px;outline:none;">
+          <textarea id="cfg-welcome-msg" rows="2" placeholder="Official Welcome Message..."
+            style="background:#111114;border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:7px 9px;color:#eee;font-size:11px;outline:none;resize:vertical;"></textarea>
+          <div style="display:flex;gap:6px;">
+            <button class="chip-btn" id="btn-save-qr-cfg"
+              style="flex:1;border-color:#c2b7a3;color:#c2b7a3;font-weight:500;">Save &amp; Push Live QR</button>
+            <button class="chip-btn" id="btn-reset-qr-cfg" style="color:#888;">Auto-QR</button>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <!-- Accounts & Connections (Gmail · News · YouTube) -->
+    <details class="card" id="r-accounts-card">
+      <summary style="list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;">
+        <span class="card-label" style="color:#c2b7a3;font-weight:500;">ACCOUNTS &amp; CONNECTIONS</span>
+        <span id="r-gmail-status" style="font-size:10px;color:#888;letter-spacing:0.1em;">GMAIL · NEWS · YOUTUBE</span>
+      </summary>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
+        <input id="inp-gmail-addr" type="email" placeholder="Gmail address (e.g. sharad@gmail.com)"
+          style="background:#111114;border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:8px 10px;color:#eee;font-size:11.5px;outline:none;">
+        <input id="inp-gmail-pw" type="password" placeholder="Google 16-char App Password"
+          style="background:#111114;border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:8px 10px;color:#eee;font-size:11.5px;outline:none;">
+        <button class="action-btn" id="btn-save-gmail" style="border-color:rgba(194,183,163,0.45);color:#eee;">Save Gmail Credentials</button>
+        <div id="r-gmail-feedback" style="font-size:10.5px;color:#c2b7a3;display:none;"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:2px;">
+          <button class="chip-btn" data-cmd="read the latest news" style="text-align:center;">World News</button>
+          <button class="chip-btn" data-cmd="read tech news" style="text-align:center;">Tech News</button>
+          <button class="chip-btn" data-cmd="read nepal news" style="text-align:center;">Nepal News</button>
+          <button class="chip-btn" data-cmd="open youtube" style="text-align:center;">Open YouTube</button>
+        </div>
+      </div>
+    </details>
+
+    <!-- Sound Output Routing -->
+    <div class="card">
+      <div class="card-label">SOUND OUTPUT TARGET</div>
+      <div class="output-list" id="r-output-list">
+        <div class="out-btn active" data-id="jack">
+          <span>3.5MM SPEAKERS / AUX</span>
+          <span class="out-badge">ACTIVE</span>
+        </div>
+        <div class="out-btn" data-id="hdmi">
+          <span>TV (HDMI AUDIO)</span>
+          <span class="out-badge">SELECT</span>
+        </div>
+        <div class="out-btn" data-id="bluetooth">
+          <span>BLUETOOTH AUDIO SINK</span>
+          <span class="out-badge">SELECT</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Phone Bluetooth Connection -->
+    <div class="card">
+      <div class="card-label">PHONE BLUETOOTH STREAMING</div>
+      <div class="bt-list" id="r-bt-list">
+        <div class="bt-row">
+          <span class="bt-name">SHARAD'S A16</span>
+          <button class="bt-btn" id="r-btn-phone">CONNECT</button>
+        </div>
+      </div>
+      <button class="action-btn" id="r-btn-pair">MAKE DISCOVERABLE (PAIR PHONE)</button>
+    </div>
+
+    <div class="footer-note">AAMPS · REAL-TIME SERVER CONTROL</div>
+  </div>
+
+  <script>
+    'use strict';
+    const $ = id => document.getElementById(id);
+
+    let currentVolume = 60;
+
+    function fmtTime(sec) {
+      if (!sec || isNaN(sec)) return '--:--';
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s < 10 ? '0' : ''}${s}`;
+    }
+
+    async function apiPost(endpoint, body) {
+      try {
+        const opts = { method: 'POST', cache: 'no-store' };
+        if (body) {
+          opts.headers = { 'Content-Type': 'application/json' };
+          opts.body = JSON.stringify(body);
+        }
+        const res = await fetch(endpoint, opts);
+        setTimeout(pollState, 200);
+        return res.ok ? await res.json() : null;
+      } catch (e) { }
+    }
+
+    // Display View Buttons
+    function setActiveViewBtn(view) {
+      ['clock', 'calendar', 'cmdroom', 'telemetry'].forEach(v => {
+        const el = $('vbtn-' + v);
+        if (el) el.classList.toggle('active', v === view || (view === 'commandroom' && v === 'cmdroom'));
+      });
+    }
+
+    $('vbtn-clock').onclick = () => { setActiveViewBtn('clock'); apiPost('/api/view', { view: 'clock' }); };
+    $('vbtn-calendar').onclick = () => { setActiveViewBtn('calendar'); apiPost('/api/view', { view: 'calendar' }); };
+    $('vbtn-cmdroom').onclick = () => { setActiveViewBtn('cmdroom'); apiPost('/api/view', { view: 'commandroom' }); };
+    $('vbtn-telemetry').onclick = () => { setActiveViewBtn('telemetry'); apiPost('/api/view', { view: 'telemetry' }); };
+
+    // Softwarica Command Room Stage Actions
+    $('btn-cmd-welcome').onclick = () => apiPost('/api/command-room/event', { action: 'ACTIVATE' });
+    $('btn-act1-blackout').onclick = () => apiPost('/api/command-room/event', { action: 'START_ACT1' });
+    $('btn-act1-unlock').onclick = () => apiPost('/api/command-room/event', { action: 'UNLOCK_VAULT' });
+    $('btn-vote-1').onclick = () => apiPost('/api/command-room/event', { action: 'VOTE', count: 1 });
+    $('btn-vote-5').onclick = () => apiPost('/api/command-room/event', { action: 'VOTE', count: 5 });
+    $('btn-act2-hop').onclick = () => apiPost('/api/command-room/event', { action: 'NEXT_HOP' });
+    $('btn-act2-tamper').onclick = () => apiPost('/api/p2p/rogue', { command: 'SHUTDOWN_LIGHTS', attacker: 'remote-demo' });
+    if ($('btn-set-sigs')) {
+      $('btn-set-sigs').onclick = () => {
+        const val = parseInt($('inp-admin-sigs').value || '0', 10);
+        apiPost('/api/command-room/event', { action: 'SET_SIGNATURES', count: isNaN(val) ? 0 : val });
+      };
+    }
+    if ($('btn-save-gmail')) {
+      $('btn-save-gmail').onclick = async () => {
+        const email = ($('inp-gmail-addr').value || '').trim();
+        const app_password = ($('inp-gmail-pw').value || '').trim();
+        const fb = $('r-gmail-feedback');
+        if (!email || !app_password) {
+          fb.style.display = 'block';
+          fb.textContent = 'Enter both Gmail address and App Password.';
+          return;
+        }
+        const res = await apiPost('/api/integrations/email', { email, app_password });
+        fb.style.display = 'block';
+        fb.textContent = res && res.status === 'ok' ? `Connected: ${email}` : 'Failed to save Gmail credentials.';
+        if (res && res.status === 'ok') {
+          $('inp-gmail-pw').value = '';
+          $('r-gmail-status').textContent = 'GMAIL LINKED';
+          $('r-gmail-status').style.color = '#4ade80';
+        }
+      };
+    }
+    $('btn-act2-restore').onclick = () => apiPost('/api/command-room/event', { action: 'REJECT_BAD_BLOCK' });
+    $('btn-squad-1').onclick = () => apiPost('/api/command-room/event', { action: 'SQUAD_HIJACK', squad: 'squad1' });
+    $('btn-squad-2').onclick = () => apiPost('/api/command-room/event', { action: 'SQUAD_HIJACK', squad: 'squad2' });
+    $('btn-squad-3').onclick = () => apiPost('/api/command-room/event', { action: 'SQUAD_HIJACK', squad: 'squad3' });
+    $('btn-squad-4').onclick = () => apiPost('/api/command-room/event', { action: 'SQUAD_HIJACK', squad: 'squad4' });
+    $('btn-cmd-reset').onclick = () => apiPost('/api/command-room/event', { action: 'RESET' });
+
+    $('btn-toggle-qr-cfg').onclick = () => {
+      const p = $('r-qr-cfg-panel');
+      p.style.display = (p.style.display === 'none' || !p.style.display) ? 'flex' : 'none';
+    };
+    $('btn-save-qr-cfg').onclick = async () => {
+      await apiPost('/api/command-room/config', {
+        solana_qr_url: $('cfg-sol-url').value.trim() || 'auto',
+        aws_qr_url: $('cfg-aws-url').value.trim() || 'auto',
+        welcome_message: $('cfg-welcome-msg').value.trim() || undefined
+      });
+      $('btn-save-qr-cfg').textContent = 'Saved & Pushed';
+      setTimeout(() => { $('btn-save-qr-cfg').textContent = 'Save & Push Live QR'; }, 2000);
+    };
+    $('btn-reset-qr-cfg').onclick = async () => {
+      $('cfg-sol-url').value = 'auto';
+      $('cfg-aws-url').value = 'auto';
+      await apiPost('/api/command-room/config', { solana_qr_url: 'auto', aws_qr_url: 'auto' });
+    };
+
+    let _cfgInitialized = false;
+    function renderCommandRoomData(data) {
+      if (!data) return;
+      if (!_cfgInitialized) {
+        const integ = data.integrations || {};
+        const wel = data.welcome || {};
+        if ($('cfg-sol-url')) $('cfg-sol-url').value = integ.solana_qr_url || 'auto';
+        if ($('cfg-aws-url')) $('cfg-aws-url').value = integ.aws_qr_url || 'auto';
+        if ($('cfg-welcome-msg')) $('cfg-welcome-msg').value = wel.message || '';
+        _cfgInitialized = true;
+      }
+      const vault = data.vault || {};
+      const sigs = vault.signatures || 0;
+      const target = vault.target_signatures || 20;
+      const pct = vault.percentage || 0;
+      const mode = data.mode || 'SHOWCASE_STANDBY';
+
+      if ($('r-cmd-count')) $('r-cmd-count').textContent = `${sigs} / ${target} SIGS (${pct}%)`;
+      if ($('r-cmd-bar')) $('r-cmd-bar').style.width = `${pct}%`;
+
+      const badge = $('r-cmd-status-badge');
+      if (badge) {
+        if (mode === 'ACT1_UNLOCKED' || vault.status === 'UNLOCKED') {
+          badge.textContent = 'VAULT UNLOCKED';
+          badge.style.background = 'rgba(16,185,129,0.2)';
+          badge.style.color = '#10b981';
+        } else if (mode === 'ACT2_BREACH') {
+          badge.textContent = 'TAMPER ALERT';
+          badge.style.background = 'rgba(239,68,68,0.25)';
+          badge.style.color = '#ef4444';
+        } else if (mode === 'ACT3_HIJACK') {
+          badge.textContent = 'SQUAD HIJACK';
+          badge.style.background = 'rgba(168,85,247,0.2)';
+          badge.style.color = '#a855f7';
+        } else {
+          badge.textContent = sigs > 0 ? `VOTING (${sigs}/${target})` : 'STANDBY';
+          badge.style.background = 'rgba(0,240,255,0.15)';
+          badge.style.color = '#00f0ff';
+        }
+      }
+    }
+
+    try {
+      const cmdSource = new EventSource('/api/command-room/events');
+      cmdSource.onmessage = (e) => {
+        try { renderCommandRoomData(JSON.parse(e.data)); } catch (err) { }
+      };
+    } catch (e) { }
+
+    async function pollCommandRoom() {
+      try {
+        const res = await fetch('/api/command-room/state', { cache: 'no-store' });
+        if (res.ok) renderCommandRoomData(await res.json());
+      } catch (e) { }
+    }
+    setInterval(pollCommandRoom, 1200);
+    pollCommandRoom();
+
+    // Playback Controls
+    $('r-toggle').onclick = () => apiPost('/api/music/toggle');
+    $('r-prev').onclick = () => apiPost('/api/music/prev');
+    $('r-next').onclick = () => apiPost('/api/music/next');
+    $('r-voldown').onclick = () => {
+      currentVolume = Math.max(0, currentVolume - 5);
+      apiPost('/api/music/volume', { volume: currentVolume });
+    };
+    $('r-volup').onclick = () => {
+      currentVolume = Math.min(100, currentVolume + 5);
+      apiPost('/api/music/volume', { volume: currentVolume });
+    };
+
+    // Polling and State (throttled; SSE handles instant assistant updates)
+    let _lastDevicesPoll = 0;
+    async function pollState(forceDevices = false) {
+      if (document.hidden && !forceDevices) return;
+      // 1. Music
+      try {
+        const res = await fetch('/api/music', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          const app = data.app ? data.app.toUpperCase() : (data.source === 'laptop' ? 'LAPTOP' : 'PI-AAMPS');
+          $('r-app').textContent = app;
+
+          const title = data.title || data.track || 'STANDBY';
+          const artist = data.artist || '';
+          $('r-title').textContent = [artist, title].filter(Boolean).join(' — ');
+
+          if (data.duration > 0) {
+            $('r-time').textContent = `${fmtTime(data.position)} / ${fmtTime(data.duration)}`;
+          } else {
+            $('r-time').textContent = '';
+          }
+
+          if (typeof data.volume === 'number') {
+            currentVolume = data.volume;
+            $('r-vol').textContent = currentVolume + '%';
+          }
+
+          $('r-toggle').innerHTML = data.playing
+            ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>'
+            : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+        }
+      } catch (e) { }
+
+      // 2. View State
+      try {
+        const res = await fetch('/api/view', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          setActiveViewBtn(data.view);
+        }
+      } catch (e) { }
+
+      // 3. Devices & Outputs (throttled to every 15s unless forced)
+      const nowMs = Date.now();
+      if (!forceDevices && (nowMs - _lastDevicesPoll) < 15000) return;
+      _lastDevicesPoll = nowMs;
+      try {
+        const res = await fetch('/api/devices', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.outputs)) {
+            const list = $('r-output-list');
+            list.innerHTML = '';
+            data.outputs.forEach(out => {
+              const btn = document.createElement('div');
+              btn.className = 'out-btn' + (out.active ? ' active' : '');
+              btn.innerHTML = `
+            <span>${out.name.toUpperCase()}</span>
+            <span class="out-badge">${out.active ? 'ACTIVE' : 'SELECT'}</span>
+          `;
+              btn.onclick = () => apiPost('/api/devices/output', { output: out.id });
+              list.appendChild(btn);
+            });
+          }
+
+          // Bluetooth
+          const bt = data.bluetooth || {};
+          const devList = $('r-bt-list');
+          if (Array.isArray(bt.paired)) {
+            devList.innerHTML = '';
+            bt.paired.forEach(dev => {
+              const row = document.createElement('div');
+              row.className = 'bt-row';
+              const isConn = Boolean(dev.connected || (bt.connected_device && bt.connected_device.includes(dev.name)));
+              row.innerHTML = `
+            <span class="bt-name">${dev.name.toUpperCase()}</span>
+            <button class="bt-btn ${isConn ? 'connected' : ''}">${isConn ? 'CONNECTED' : 'CONNECT'}</button>
+          `;
+              row.querySelector('.bt-btn').onclick = () => apiPost('/api/devices/bluetooth/connect', { mac: dev.mac });
+              devList.appendChild(row);
+            });
+          }
+        }
+      } catch (e) { }
+    }
+
+    $('r-btn-pair').onclick = async () => {
+      $('r-btn-pair').textContent = 'DISCOVERABLE (120S)...';
+      await apiPost('/api/devices/bluetooth/pair');
+      setTimeout(() => { $('r-btn-pair').textContent = 'MAKE DISCOVERABLE (PAIR PHONE)'; }, 10000);
+    };
+
+    $('r-btn-wake').onclick = async () => {
+      try {
+        await fetch('/api/assistant/trigger', { method: 'POST' });
+      } catch (e) { }
+    };
+
+    async function sendChatCommand(cmd) {
+      const prompt = (cmd || '').trim();
+      if (!prompt) return;
+      const speak = $('r-chat-speak') ? $('r-chat-speak').checked : false;
+
+      // Instant visual feedback
+      $('r-jarvis-status').textContent = 'THINKING...';
+      $('r-jarvis-dot').style.background = '#d4a5ff';
+      $('r-jarvis-dot').style.boxShadow = '0 0 10px #d4a5ff';
+      $('r-jarvis-box').style.display = 'block';
+      $('r-jarvis-query').textContent = `QUERY: "${prompt}"`;
+      $('r-jarvis-text').textContent = 'Consulting reasoning engine...';
+
+      try {
+        const res = await fetch('/api/assistant/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: prompt, speak: speak })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          $('r-jarvis-status').textContent = 'ANSWER';
+          $('r-jarvis-dot').style.background = '#c2b7a3';
+          $('r-jarvis-dot').style.boxShadow = '0 0 12px #c2b7a3';
+          $('r-jarvis-text').textContent = data.response || 'Completed.';
+          if (data.model) {
+            $('r-jarvis-model').style.display = 'inline-block';
+            $('r-jarvis-model').textContent = data.model;
+          }
+        }
+      } catch (e) {
+        $('r-jarvis-text').textContent = `Request error: ${e}`;
+      }
+    }
+
+    $('r-chat-send').onclick = () => {
+      const val = $('r-chat-input').value;
+      if (val) {
+        sendChatCommand(val);
+        $('r-chat-input').value = '';
+      }
+    };
+
+    $('r-chat-input').onkeydown = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const val = $('r-chat-input').value;
+        if (val) {
+          sendChatCommand(val);
+          $('r-chat-input').value = '';
+        }
+      }
+    };
+
+    // Quick action chips
+    document.querySelectorAll('.chip-btn').forEach(btn => {
+      btn.onclick = () => {
+        const cmd = btn.getAttribute('data-cmd');
+        if (cmd) sendChatCommand(cmd);
+      };
+    });
+
+    function renderAssistantData(data) {
+      if (!data) return;
+      const st = (data.state || 'idle').toLowerCase();
+      $('r-jarvis-status').textContent = st.toUpperCase();
+      const dot = $('r-jarvis-dot');
+      const box = $('r-jarvis-box');
+      const modelBadge = $('r-jarvis-model');
+
+      if (data.model) {
+        modelBadge.style.display = 'inline-block';
+        modelBadge.textContent = data.model.toUpperCase();
+      } else {
+        modelBadge.style.display = 'none';
+      }
+
+      if (st === 'listening') {
+        dot.style.background = '#00f2fe';
+        dot.style.boxShadow = '0 0 10px #00f2fe';
+        box.style.display = 'none';
+      } else if (st === 'thinking') {
+        dot.style.background = '#d4a5ff';
+        dot.style.boxShadow = '0 0 10px #d4a5ff';
+        box.style.display = data.query ? 'block' : 'none';
+        $('r-jarvis-query').textContent = data.query ? `QUERY: "${data.query}"` : '';
+        $('r-jarvis-text').textContent = data.text || 'Thinking...';
+      } else if (st === 'speaking') {
+        dot.style.background = '#c2b7a3';
+        dot.style.boxShadow = '0 0 12px #c2b7a3';
+        box.style.display = 'block';
+        $('r-jarvis-query').textContent = data.query ? `QUERY: "${data.query}"` : '';
+        $('r-jarvis-text').textContent = data.text || '';
+      } else if (st === 'alert') {
+        dot.style.background = '#ffaa00';
+        dot.style.boxShadow = '0 0 15px #ffaa00';
+        box.style.display = 'block';
+        $('r-jarvis-query').textContent = 'TIMER ALERT';
+        $('r-jarvis-text').textContent = data.text || 'Timer expired!';
+      } else {
+        dot.style.background = '#666';
+        dot.style.boxShadow = 'none';
+        // Linger response if it was recent
+        if (!data.text) box.style.display = 'none';
+      }
+    }
+
+    // Live SSE event stream for instantaneous updates
+    try {
+      const evtSource = new EventSource('/api/assistant/events');
+      evtSource.onmessage = (e) => {
+        try {
+          const data = JSON.parse(e.data);
+          renderAssistantData(data);
+        } catch (err) { }
+      };
+    } catch (e) { }
+
+    async function pollAssistant() {
+      if (document.hidden) return;
+      try {
+        const res = await fetch('/api/assistant/state', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          renderAssistantData(data);
+        }
+      } catch (e) { }
+    }
+    setInterval(pollAssistant, 8000);
+    pollAssistant();
+
+    pollState(true);
+    setInterval(() => pollState(false), 4500);
+  </script>
+</body>
+
+</html>

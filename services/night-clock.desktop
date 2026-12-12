@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Night Clock
+Comment=Persistent full-screen night clock
+Exec=/usr/bin/systemd-inhibit --what=idle:sleep --mode=block --why=Night-clock-display /usr/bin/firefox-esr --kiosk http://localhost:8088
+Terminal=false
+X-GNOME-Autostart-enabled=true
