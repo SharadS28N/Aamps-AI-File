@@ -490,6 +490,40 @@ TOOLS = [
             },
             "required": ["command"]
         }
+    },
+    {
+        "name": "open_arduino_ide",
+        "description": "Launch Arduino IDE on Debian Linux (PATH, /opt, AppImage, Flatpak, or gtk-launch), optionally opening a specific .ino sketch file.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "sketch_path": {"type": "string", "description": "Optional path to a .ino sketch file"}
+            },
+            "required": []
+        }
+    },
+    {
+        "name": "detect_arduino_esp32_ports",
+        "description": "Identify connected Debian Linux serial ports (/dev/ttyUSB*, /dev/ttyACM*) for ESP32 and Arduino boards (CP210x, CH340, FTDI, Espressif USB, Arduino USB).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "required": []
+        }
+    },
+    {
+        "name": "write_arduino_sketch",
+        "description": "Generate or save an Arduino/ESP32 .ino sketch in ~/Arduino/<SketchName>/<SketchName>.ino, detect the serial port, and open it in Arduino IDE.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "prompt_or_code": {"type": "string", "description": "Natural language description of the sketch or raw Arduino C++ code"},
+                "board": {"type": "string", "description": "Target board: 'auto', 'ESP32', or 'Arduino'"},
+                "sketch_name": {"type": "string", "description": "Optional sketch folder/file name"},
+                "open_in_ide": {"type": "boolean", "description": "Whether to open the saved .ino file in Arduino IDE (default true)"}
+            },
+            "required": ["prompt_or_code"]
+        }
     }
 ]
 
@@ -637,6 +671,23 @@ def handle_call(name, args):
         return hc.manage_service(args.get("service", ""), args.get("action", "status"))
     elif name == "run_shell_command":
         return hc.run_shell_command(args.get("command", ""), use_sudo=bool(args.get("use_sudo", False)))
+    elif name == "open_arduino_ide":
+        import arduino_ide as _aide
+        return _aide.open_arduino_ide(args.get("sketch_path", ""))
+    elif name == "detect_arduino_esp32_ports":
+        import arduino_ide as _aide
+        return {
+            "summary": _aide.get_arduino_ports_summary(),
+            "ports": _aide.detect_arduino_esp32_ports(),
+        }
+    elif name == "write_arduino_sketch":
+        import arduino_ide as _aide
+        return _aide.write_arduino_sketch(
+            prompt_or_code=args.get("prompt_or_code", ""),
+            board=args.get("board", "auto"),
+            sketch_name=args.get("sketch_name", ""),
+            open_in_ide=bool(args.get("open_in_ide", True)),
+        )
     else:
         raise ValueError(f"Unknown tool: {name}")
 
