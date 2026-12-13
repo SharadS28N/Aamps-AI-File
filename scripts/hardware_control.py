@@ -2492,7 +2492,13 @@ def _execute_single_intent(user_text: str) -> Optional[str]:
     email_cfg_match = re.search(r"(?:configure|setup|set)\s+(?:my\s+)?email\s+([^\s]+)\s+(?:with\s+password|password)\s+([^\s]+)", text)
     if email_cfg_match:
         return configure_email(email_cfg_match.group(1).strip(), email_cfg_match.group(2).strip())
-    email_draft_match = re.search(r"(?:create|draft|write|compose)\s+(?:an?\s+)?email\s+to\s+([^\s]+)\s+(?:about|regarding|saying|with\s+subject)\s+(.+)", text)
+    email_send_match = re.search(r"(?:write\s+and\s+send|send)\s+(?:an?\s+)?(?:email|mail|gmail)\s+to\s+([^\s]+)\s+(?:about|regarding|saying|that|with\s+subject)\s+(.+)", text)
+    if email_send_match:
+        target_to = email_send_match.group(1).strip()
+        content = email_send_match.group(2).strip()
+        subj = f"Message regarding {content[:36]}" if len(content) > 6 else "Message from Sharad"
+        return send_email(target_to, subj, content)
+    email_draft_match = re.search(r"(?:create|draft|write|compose)\s+(?:an?\s+)?(?:email|mail|gmail)\s+to\s+([^\s]+)\s+(?:about|regarding|saying|with\s+subject)\s+(.+)", text)
     if email_draft_match:
         target_to = email_draft_match.group(1).strip()
         subject_or_content = email_draft_match.group(2).strip()
@@ -2719,7 +2725,7 @@ def execute_llm_actions(raw_text: str) -> str:
         return ""
 
     pattern = re.compile(
-        r"\[\[(VIEW|CMD|SPOTLIGHT|SPOTLIGHT_CLEAR|DISMISS_NOTIFICATIONS|LAUNCH_APP|CLOSE_APP|URL|OPEN_PATH|SERVICE|SHELL|SUDO_SHELL|PLAY_VIDEO|PLAY_MUSIC|VOLUME|BRIGHTNESS)(?::([^\]]*))?\]\]",
+        r"\[\[(VIEW|CMD|SPOTLIGHT|SPOTLIGHT_CLEAR|DISMISS_NOTIFICATIONS|LAUNCH_APP|CLOSE_APP|URL|OPEN_PATH|SERVICE|SHELL|SUDO_SHELL|SEND_EMAIL|DRAFT_EMAIL|CREATE_EVENT|ADD_REMINDER|PLAY_VIDEO|PLAY_MUSIC|VOLUME|BRIGHTNESS)(?::([^\]]*))?\]\]",
         re.IGNORECASE,
     )
     shell_outputs: List[str] = []
@@ -2755,6 +2761,23 @@ def execute_llm_actions(raw_text: str) -> str:
                 shell_outputs.append(run_shell_command(arg, use_sudo=False))
             elif tag == "SUDO_SHELL":
                 shell_outputs.append(run_shell_command(arg, use_sudo=True))
+            elif tag == "SEND_EMAIL":
+                parts = [p.strip() for p in arg.split("|", 2)]
+                if len(parts) == 3:
+                    shell_outputs.append(send_email(parts[0], parts[1], parts[2]))
+            elif tag == "DRAFT_EMAIL":
+                parts = [p.strip() for p in arg.split("|", 2)]
+                if len(parts) == 3:
+                    shell_outputs.append(create_email_draft(parts[0], parts[1], parts[2]))
+            elif tag == "CREATE_EVENT":
+                parts = [p.strip() for p in arg.split("|", 2)]
+                if len(parts) >= 2:
+                    import agentic_engine as ae
+                    ae.create_event(parts[0], parts[1], notes=parts[2] if len(parts) == 3 else "", source="jarvis_llm")
+            elif tag == "ADD_REMINDER":
+                parts = [p.strip() for p in arg.split("|", 1)]
+                if parts:
+                    add_reminder(parts[0], parts[1] if len(parts) == 2 else "")
             elif tag == "CMD":
                 parts = [p.strip() for p in arg.split(":") if p.strip()]
                 act = parts[0].upper() if parts else "WELCOME_ALL"
@@ -2825,6 +2848,7 @@ def get_live_system_context() -> str:
         "- Clear desktop notifications & overlays: [[DISMISS_NOTIFICATIONS]]\n"
         "- Open/close desktop apps, URLs, folders: [[LAUNCH_APP:app_name]] | [[CLOSE_APP:app_name]] | [[URL:https://...]] | [[OPEN_PATH:~/Downloads]]\n"
         "- Manage services or run shell/sudo commands: [[SERVICE:restart service_name]] | [[SHELL:command]] | [[SUDO_SHELL:command]]\n"
+        "- Email, Calendar & Reminders: [[SEND_EMAIL:to@example.com | Subject | Body]] | [[DRAFT_EMAIL:to@example.com | Subject | Body]] | [[CREATE_EVENT:Title | YYYY-MM-DD HH:MM | Notes]] | [[ADD_REMINDER:Task | Due]]\n"
         "- Trigger Command Room phase: [[CMD:WELCOME_ALL]] | [[CMD:START_ACT1]] | [[CMD:UNLOCK_VAULT]] | [[CMD:TAMPER_ALERT]] | [[CMD:REJECT_BAD_BLOCK]] | [[CMD:SQUAD_HIJACK:squad1]] | [[CMD:RESET]]\n"
         "- Media & Hardware: [[PLAY_MUSIC:song]] | [[PLAY_VIDEO:query]] | [[VOLUME:75]] | [[BRIGHTNESS:80]]\n"
         f"[LIVE STATUS]: Time: {now.strftime('%A, %b %d %Y, %I:%M %p')} NPT | Weather: {weather} | Display View: {active_view}{spot_str} | Vol: {v}% | Bright: {b}% | Bat: {bat['capacity']}% ({bat['status']}) | CPU: {temp}°C | CCTV: {cctv} | Active App: {app_ctx['app_name']}{cmd_ctx}\n"

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Night Clock</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#050505;color:#aaa;font-family:Arial,sans-serif;height:100vh;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden}
+main{width:100%;padding:24px}
+.city{font-size:clamp(12px,2vw,18px);letter-spacing:.35em;color:#777}
+#time{font-size:clamp(64px,15vw,180px);font-weight:200;letter-spacing:-.06em;color:#e4e4e4;font-variant-numeric:tabular-nums;margin:24px 0}
+#date{font-size:clamp(13px,2vw,20px);letter-spacing:.18em;color:#777}
+#weather{margin-top:38px;font-size:clamp(14px,2.5vw,24px);color:#999}
+#mwrap{margin-top:28px;min-height:95px;opacity:0;transition:opacity .5s;display:flex;flex-direction:column;align-items:center}
+#music{font-size:clamp(13px,1.8vw,19px);color:#d4d4d4;letter-spacing:.06em;margin-bottom:14px}
+.vz{display:flex;align-items:flex-end;justify-content:center;gap:3px;height:42px;width:min(520px,82vw);border-bottom:1px solid #333;padding-bottom:1px}
+.vz.r{height:14px;border-bottom:none;padding-top:2px;transform:scaleY(-1);opacity:.22;mask-image:linear-gradient(to bottom,transparent,black);-webkit-mask-image:linear-gradient(to bottom,transparent,black)}
+.b{width:5px;background:#d8d8d8;height:2px;transition:height .16s ease}
+#status{margin-top:36px;font-size:11px;letter-spacing:.16em;color:#3a3a3a}
+</style>
+</head>
+<body>
+<main>
+<div class="city">KATHMANDU · NEPAL</div>
+<div id="time">--:-- --</div>
+<div id="date">LOADING DATE</div>
+<div id="weather">Weather loading…</div>
+<div id="mwrap"><div id="music"></div><div class="vz" id="v1"></div><div class="vz r" id="v2"></div></div>
+<div id="status">NIGHT DISPLAY · ALT+TAB OR ALT+F4 FOR DESKTOP</div>
+</main>
+<script>
+const $=id=>document.getElementById(id),N=64;
+for(let i=0;i<N;i++){$(v1).innerHTML+='<div class="b"></div>';$(v2).innerHTML+='<div class="b"></div>';}
+const b1=$('v1').children,b2=$('v2').children;let playing=false;
+setInterval(()=>{for(let i=0;i<N;i++){
+  let h=2;if(playing){const c=Math.sin(i*0.45)*Math.cos(Date.now()*0.005+i*0.2);h=Math.random()>0.28?Math.max(2,Math.floor(Math.abs(c)*38*Math.random()+3)):2;}
+  b1[i].style.height=h+'px';b2[i].style.height=h+'px';
+}},160);
+function tick(){
+  const d=new Date();
+  $'time'.textContent=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Kathmandu',hour:'2-digit',minute:'2-digit',hour12:true}).format(d);$'date'.textContent=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Kathmandu',weekday:'long',month:'long',day:'numeric'}).format(d).toUpperCase();
+}
+async function w(){
+  try{
+    const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude=27.7172&longitude=85.3240&current=temperature_2m,relative_humidity_2m,weather_code&timezone=Asia%2FKathmandu');
+    const d=(await r.json()).current;
+    const c={0:'Clear sky',1:'Mostly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',61:'Rain',80:'Showers',95:'Thunderstorm'};
+    $'weather'.textContent=`${Math.round(d.temperature_2m)}°C  ·  ${c[d.weather_code]||'Clear'}  ·  Humidity ${d.relative_humidity_2m}%`;
+  }catch(e){}
+}
+async function m(){
+  try{
+    const r=await fetch('/api/music');
+    const d=await r.json();
+    playing=Boolean(d.track);
+    $'music'.textContent=d.track||'';
+    $'mwrap'.style.opacity=playing?1:0;
+  }catch(e){playing=false;$'mwrap'.style.opacity=0;}
+}
+tick();w();m();
+setInterval(tick,1000);
+setInterval(w,900000);
+setInterval(m,2000);
+</script>
+</body>
+</html>
