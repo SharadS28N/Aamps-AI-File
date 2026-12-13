@@ -1,27 +1,23 @@
 #!/usr/bin/env python3
 """
-Arduino IDE Launcher, ESP32/Arduino COM Port Detector & Sketch Writer for Jarvis.
-Supports Windows, Linux, and macOS with zero-dependency OS-native fallbacks.
+Debian Linux Arduino IDE Launcher, ESP32/Arduino Serial Port Detector & Sketch Writer for Jarvis.
+Uses Debian-native sysfs (/sys/class/tty), /dev/serial/by-id, udevadm, pyserial (optional),
+and arduino-cli (optional), and saves sketches to ~/Arduino/<SketchName>/<SketchName>.ino.
 """
 
 import glob
 import json
 import os
-import platform
 import re
 import shutil
 import subprocess
 from typing import Any, Dict, List, Optional, Tuple
 
-IS_WINDOWS = platform.system() == "Windows"
-IS_LINUX = platform.system() == "Linux"
-IS_MACOS = platform.system() == "Darwin"
-
 # USB VID:PID & keyword mapping for common Arduino & ESP32 USB-to-UART bridges
 _USB_CHIP_TABLE: List[Tuple[Tuple[str, ...], str, str]] = [
-    (("303A", "ESPRESSIF", "USB JTAG"), "ESP32 (Native USB-JTAG/CDC)", "Espressif USB"),
-    (("10C4", "CP210", "SILICON LABS"), "ESP32 / ESP8266", "CP210x USB-to-UART"),
-    (("1A86", "CH340", "CH341", "CH9102", "WCH.CN"), "ESP32 or Arduino Clone", "CH340/CH9102 USB-Serial"),
+    (("303A", "ESPRESSIF", "USB JTAG", "ESP32"), "ESP32 (Native USB-JTAG/CDC)", "Espressif USB"),
+    (("10C4", "CP210", "SILICON_LABS", "SILICON LABS"), "ESP32 / ESP8266", "CP210x USB-to-UART"),
+    (("1A86", "CH340", "CH341", "CH9102", "WCH"), "ESP32 or Arduino Clone", "CH340/CH9102 USB-Serial"),
     (("2341", "2A03", "ARDUINO"), "Official Arduino", "Arduino USB"),
     (("0403", "FTDI", "FT232"), "Arduino / ESP32", "FTDI FT232R USB-Serial"),
 ]
@@ -36,78 +32,83 @@ def _classify_port(description: str, hwid: str) -> Tuple[str, str]:
     return "Generic Serial Device", "USB-Serial"
 
 
-def find_arduino_ide_executable() -> Optional[str]:
-    """Locate the Arduino IDE executable on Windows, macOS, or Linux."""
+def _desktop_env() -> Dict[str, str]:
+    """Return GUI environment variables so Arduino IDE launches cleanly from systemd/background services."""
+    try:
+        import hardware_control as hc
+        return hc._desktop_env()
+    except Exception:
+        env = os.environ.copy()
+        env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}" if hasattr(os, "getuid") else "/run/user/1000")
+        env.setdefault("DISPLAY", ":0")
+        return env
+
+
+def find_arduino_ide_executable() -> Optional[List[str]]:
+    """Locate the Arduino IDE command on Debian Linux (PATH, /opt, AppImage, Flatpak, Snap, APT)."""
     for cmd in ("arduino-ide", "arduino"):
         found = shutil.which(cmd)
         if found:
-            return found
+            return [found]
 
-    if IS_WINDOWS:
-        local_app = os.environ.get("LOCALAPPDATA", "")
-        prog_files = os.environ.get("ProgramFiles", r"C:\Program Files")
-        prog_x86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
-        candidates = [
-            os.path.join(prog_files, "Arduino IDE", "Arduino IDE.exe"),
-            os.path.join(local_app, "Programs", "Arduino IDE", "Arduino IDE.exe"),
-            os.path.join(prog_x86, "Arduino IDE", "Arduino IDE.exe"),
-            os.path.join(prog_x86, "Arduino", "arduino.exe"),
-            os.path.join(prog_files, "Arduino", "arduino.exe"),
-        ]
-        for path in candidates:
-            if path and os.path.isfile(path):
-                return path
-    elif IS_MACOS:
-        for path in (
-            "/Applications/Arduino IDE.app/Contents/MacOS/Arduino IDE",
-            "/Applications/Arduino IDE.app",
-            "/Applications/Arduino.app",
-        ):
-            if os.path.exists(path):
-                return path
-    else:
-        home = os.path.expanduser("~")
-        for path in (
-            os.path.join(home, ".local", "bin", "arduino-ide"),
-            os.path.join(home, "Applications", "arduino-ide.AppImage"),
-            "/usr/local/bin/arduino-ide",
-            "/usr/bin/arduino",
-            "/snap/bin/arduino",
-        ):
-            if os.path.exists(path):
-                return path
+    home = os.path.expanduser("~")
+    static_candidates = [
+        "/opt/arduino-ide/arduino-ide",
+        "/usr/local/bin/arduino-ide",
+        "/usr/local/share/arduino-ide/arduino-ide",
+        "/usr/bin/arduino",
+        "/snap/bin/arduino",
+        "/var/lib/flatpak/exports/bin/cc.arduino.IDE2",
+        os.path.join(home, ".local", "share", "flatpak", "exports", "bin", "cc.arduino.IDE2"),
+        os.path.join(home, ".local", "bin", "arduino-ide"),
+    ]
+    for path in static_candidates:
+        if os.path.isfile(path) and os.access(path, os.X_OK):
+            return [path]
+
+    glob_candidates = [
+        os.path.join(home, "Applications", "*arduino*.AppImage"),
+        os.path.join(home, ".local", "bin", "*arduino*"),
+        os.path.join(home, "arduino-ide*", "arduino-ide"),
+        "/opt/arduino-ide*/arduino-ide",
+    ]
+    for pattern in glob_candidates:
+        for match in sorted(glob.glob(pattern)):
+            if os.path.isfile(match) and os.access(match, os.X_OK):
+                return [match]
+
+    if shutil.which("flatpak"):
+        proc = subprocess.run(["flatpak", "info", "cc.arduino.IDE2"], capture_output=True, text=True, timeout=2)
+        if proc.returncode == 0:
+            return ["flatpak", "run", "cc.arduino.IDE2"]
+
     return None
 
 
 def open_arduino_ide(sketch_path: str = "") -> str:
-    """Launch Arduino IDE, optionally opening a specific .ino sketch file."""
-    exe = find_arduino_ide_executable()
+    """Launch Arduino IDE on Debian Linux, optionally opening a specific .ino sketch file."""
+    cmd_base = find_arduino_ide_executable()
     target = os.path.abspath(sketch_path) if sketch_path and os.path.exists(sketch_path) else ""
+    env = _desktop_env()
 
-    if not exe:
-        if IS_WINDOWS and target:
-            os.startfile(target)  # type: ignore[attr-defined]
-            return f"Opened {os.path.basename(target)} with the default Windows handler (Arduino IDE executable not found)."
-        return "Arduino IDE is not installed or could not be found on this system."
+    if not cmd_base:
+        if shutil.which("gtk-launch"):
+            for desktop_id in ("arduino-ide", "arduino"):
+                r = subprocess.run(["gtk-launch", desktop_id] + ([target] if target else []), env=env, capture_output=True, timeout=3)
+                if r.returncode == 0:
+                    return f"Opened Arduino IDE{f' with {os.path.basename(target)}' if target else ''}."
+        return "Arduino IDE is not installed or could not be found on Debian PATH, /opt, AppImage, or Flatpak."
 
     try:
-        if IS_MACOS and exe.endswith(".app"):
-            cmd = ["open", "-a", exe] + ([target] if target else [])
-            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        elif IS_WINDOWS:
-            cmd = [exe] + ([target] if target else [])
-            subprocess.Popen(
-                cmd,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                close_fds=True,
-                creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
-            )
-        else:
-            cmd = [exe] + ([target] if target else [])
-            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-
+        cmd = cmd_base + ([target] if target else [])
+        subprocess.Popen(
+            cmd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
         if target:
             return f"Opened Arduino IDE with sketch {os.path.basename(target)}."
         return "Opened Arduino IDE."
@@ -147,12 +148,14 @@ def _detect_via_arduino_cli() -> Dict[str, Dict[str, Any]]:
 
 
 def _detect_via_pyserial() -> List[Dict[str, Any]]:
-    """Enumerate serial ports via pyserial if installed."""
+    """Enumerate Linux serial ports via pyserial if installed."""
     ports: List[Dict[str, Any]] = []
     try:
         import serial.tools.list_ports  # type: ignore
 
         for p in serial.tools.list_ports.comports():
+            if not (p.device.startswith("/dev/ttyUSB") or p.device.startswith("/dev/ttyACM")):
+                continue
             desc = p.description or ""
             hwid = p.hwid or ""
             board_guess, chip = _classify_port(desc, hwid)
@@ -162,117 +165,89 @@ def _detect_via_pyserial() -> List[Dict[str, Any]]:
                 "hwid": hwid,
                 "board_guess": board_guess,
                 "chip": chip,
+                "writable": os.access(p.device, os.R_OK | os.W_OK),
             })
     except Exception:
         pass
     return ports
 
 
-def _detect_windows_native() -> List[Dict[str, Any]]:
-    """Zero-dependency Windows COM port discovery via CIM/WMI + registry fallback."""
-    ports: List[Dict[str, Any]] = []
-    seen = set()
-    ps_cmd = (
-        "Get-CimInstance Win32_PnPEntity | "
-        "Where-Object { $_.Name -match '\\(COM\\d+\\)' } | "
-        "Select-Object Name, DeviceID, Manufacturer | ConvertTo-Json -Compress"
-    )
-    try:
-        proc = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", ps_cmd],
-            capture_output=True,
-            text=True,
-            timeout=6,
-        )
-        raw = proc.stdout.strip()
-        if raw:
-            parsed = json.loads(raw)
-            items = parsed if isinstance(parsed, list) else [parsed]
-            for item in items:
-                name = str(item.get("Name") or "")
-                m = re.search(r"\((COM\d+)\)", name, re.IGNORECASE)
-                if not m:
-                    continue
-                com_port = m.group(1).upper()
-                if com_port in seen:
-                    continue
-                seen.add(com_port)
-                dev_id = str(item.get("DeviceID") or "")
-                mfg = str(item.get("Manufacturer") or "")
-                board_guess, chip = _classify_port(f"{name} {mfg}", dev_id)
-                ports.append({
-                    "port": com_port,
-                    "description": name,
-                    "hwid": dev_id,
-                    "board_guess": board_guess,
-                    "chip": chip,
-                })
-    except Exception:
-        pass
+def _read_sysfs_usb_metadata(tty_name: str) -> Tuple[str, str]:
+    """Read USB VID/PID and product/manufacturer from /sys/class/tty and /dev/serial/by-id."""
+    desc_parts: List[str] = []
+    hwid_parts: List[str] = []
 
-    if not ports:
+    for link in glob.glob("/dev/serial/by-id/*"):
         try:
-            proc = subprocess.run(
-                ["reg", "query", r"HKLM\HARDWARE\DEVICEMAP\SERIALCOMM"],
-                capture_output=True,
-                text=True,
-                timeout=3,
-            )
-            for line in proc.stdout.splitlines():
-                m = re.search(r"\b(COM\d+)\b", line, re.IGNORECASE)
-                if m:
-                    com_port = m.group(1).upper()
-                    if com_port not in seen:
-                        seen.add(com_port)
-                        ports.append({
-                            "port": com_port,
-                            "description": line.strip(),
-                            "hwid": "",
-                            "board_guess": "Serial Port",
-                            "chip": "Unknown",
-                        })
+            if os.path.basename(os.path.realpath(link)) == tty_name:
+                desc_parts.append(os.path.basename(link))
         except Exception:
             pass
 
-    return ports
+    cur = os.path.realpath(f"/sys/class/tty/{tty_name}/device")
+    for _ in range(5):
+        vid_file = os.path.join(cur, "idVendor")
+        pid_file = os.path.join(cur, "idProduct")
+        if os.path.isfile(vid_file) and os.path.isfile(pid_file):
+            try:
+                vid = open(vid_file, "r", encoding="utf-8").read().strip().upper()
+                pid = open(pid_file, "r", encoding="utf-8").read().strip().upper()
+                hwid_parts.append(f"VID_{vid}&PID_{pid}")
+                for attr in ("manufacturer", "product"):
+                    attr_path = os.path.join(cur, attr)
+                    if os.path.isfile(attr_path):
+                        val = open(attr_path, "r", encoding="utf-8", errors="ignore").read().strip()
+                        if val:
+                            desc_parts.append(val)
+                break
+            except Exception:
+                pass
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+
+    if not hwid_parts and shutil.which("udevadm"):
+        try:
+            proc = subprocess.run(
+                ["udevadm", "info", "--query=property", f"--name=/dev/{tty_name}"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+            for line in proc.stdout.splitlines():
+                if line.startswith(("ID_VENDOR_ID=", "ID_MODEL_ID=", "ID_MODEL=", "ID_VENDOR=")):
+                    hwid_parts.append(line)
+        except Exception:
+            pass
+
+    return (" ".join(desc_parts) or tty_name), " ".join(hwid_parts)
 
 
-def _detect_unix_native() -> List[Dict[str, Any]]:
-    """Zero-dependency Linux/macOS serial port discovery."""
-    patterns = (
-        ["/dev/cu.usb*", "/dev/cu.SLAB*", "/dev/cu.wchusbserial*"]
-        if IS_MACOS
-        else ["/dev/ttyUSB*", "/dev/ttyACM*"]
-    )
+def _detect_debian_native() -> List[Dict[str, Any]]:
+    """Zero-dependency Debian Linux serial port discovery (/dev/ttyUSB* and /dev/ttyACM*)."""
     ports: List[Dict[str, Any]] = []
-    for pat in patterns:
+    for pat in ("/dev/ttyUSB*", "/dev/ttyACM*"):
         for dev in sorted(glob.glob(pat)):
-            desc = os.path.basename(dev)
-            hwid = ""
-            if IS_LINUX:
-                uevent = f"/sys/class/tty/{desc}/device/uevent"
-                if os.path.isfile(uevent):
-                    try:
-                        with open(uevent, "r", encoding="utf-8", errors="ignore") as f:
-                            hwid = f.read().replace("\n", " ")
-                    except Exception:
-                        pass
+            tty_name = os.path.basename(dev)
+            desc, hwid = _read_sysfs_usb_metadata(tty_name)
             board_guess, chip = _classify_port(desc, hwid)
             ports.append({
                 "port": dev,
                 "description": desc,
-                "hwid": hwid[:120],
+                "hwid": hwid,
                 "board_guess": board_guess,
                 "chip": chip,
+                "writable": os.access(dev, os.R_OK | os.W_OK),
             })
     return ports
 
 
 def detect_arduino_esp32_ports() -> List[Dict[str, Any]]:
-    """Detect connected Arduino and ESP32 serial/COM ports with board & chip classification."""
+    """Detect connected Arduino and ESP32 serial ports (/dev/ttyUSB*, /dev/ttyACM*) on Debian Linux."""
     ports = _detect_via_pyserial()
     if not ports:
-        ports = _detect_windows_native() if IS_WINDOWS else _detect_unix_native()
+        ports = _detect_debian_native()
 
     cli_map = _detect_via_arduino_cli()
     by_port: Dict[str, Dict[str, Any]] = {p["port"]: p for p in ports}
@@ -292,32 +267,35 @@ def detect_arduino_esp32_ports() -> List[Dict[str, Any]]:
                 "board_guess": board_name,
                 "chip": cli_info.get("protocol", "serial"),
                 "fqbn": cli_info.get("fqbn", ""),
+                "writable": os.access(addr, os.R_OK | os.W_OK) if os.path.exists(addr) else False,
             }
 
     def _port_priority(p: Dict[str, Any]) -> Tuple[int, str]:
-        hwid = (p.get("hwid") or "").upper()
         guess = p.get("board_guess") or ""
-        if "BTHENUM" in hwid or "BLUETOOTH" in (p.get("description") or "").upper():
-            return (2, p["port"])
-        if guess != "Generic Serial Device":
-            return (0, p["port"])
-        return (1, p["port"])
+        return (0 if guess != "Generic Serial Device" else 1, p["port"])
 
     return sorted(by_port.values(), key=_port_priority)
 
 
 def get_arduino_ports_summary() -> str:
-    """Return a concise spoken/text summary of detected Arduino & ESP32 COM ports."""
+    """Return a concise spoken/text summary of detected Debian Linux serial ports for Arduino & ESP32."""
     ports = detect_arduino_esp32_ports()
     if not ports:
         return (
-            "No Arduino or ESP32 COM ports detected. "
-            "Make sure the board is plugged in with a USB data cable and CP210x/CH340 drivers are installed."
+            "No Arduino or ESP32 ports detected on /dev/ttyUSB* or /dev/ttyACM*. "
+            "Check your USB data cable and ensure brltty is not claiming CH340."
         )
-    parts = [f"{p['port']} ({p['board_guess']} via {p['chip']})" for p in ports]
-    if len(parts) == 1:
-        return f"Detected 1 port: {parts[0]}."
-    return f"Detected {len(parts)} ports: " + "; ".join(parts) + "."
+    parts = []
+    perm_warning = False
+    for p in ports:
+        parts.append(f"{p['port']} ({p['board_guess']} via {p['chip']})")
+        if p.get("writable") is False:
+            perm_warning = True
+
+    msg = f"Detected {len(parts)} port{'s' if len(parts) > 1 else ''}: " + "; ".join(parts) + "."
+    if perm_warning:
+        msg += " Note: add your user to the 'dialout' group (sudo usermod -aG dialout $USER) if upload permission is denied."
+    return msg
 
 
 def _strip_code_fences(text: str) -> str:
@@ -422,8 +400,8 @@ def write_arduino_sketch(
     open_in_ide: bool = True,
 ) -> Dict[str, Any]:
     """
-    Detect Arduino/ESP32 COM ports, generate/save a .ino sketch in the Arduino sketchbook,
-    and optionally open it directly in Arduino IDE.
+    Detect Arduino/ESP32 serial ports (/dev/ttyUSB*, /dev/ttyACM*), save a .ino sketch
+    to ~/Arduino/<SketchName>/<SketchName>.ino, and open it in Arduino IDE.
     """
     ports = detect_arduino_esp32_ports()
     selected_port = ports[0]["port"] if ports else ""
@@ -445,7 +423,7 @@ def write_arduino_sketch(
     else:
         sketch_name = _sanitize_sketch_name(sketch_name)
 
-    sketchbook_dir = os.path.join(os.path.expanduser("~"), "Documents", "Arduino")
+    sketchbook_dir = os.path.join(os.path.expanduser("~"), "Arduino")
     sketch_dir = os.path.join(sketchbook_dir, sketch_name)
     os.makedirs(sketch_dir, exist_ok=True)
     sketch_path = os.path.join(sketch_dir, f"{sketch_name}.ino")

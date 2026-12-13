@@ -493,7 +493,7 @@ TOOLS = [
     },
     {
         "name": "open_arduino_ide",
-        "description": "Launch Arduino IDE on Windows, Linux, or macOS, optionally opening a specific .ino sketch file.",
+        "description": "Launch Arduino IDE on Debian Linux (PATH, /opt, AppImage, Flatpak, or gtk-launch), optionally opening a specific .ino sketch file.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -504,7 +504,7 @@ TOOLS = [
     },
     {
         "name": "detect_arduino_esp32_ports",
-        "description": "Identify connected serial/COM ports for ESP32 and Arduino boards (CP210x, CH340, FTDI, Espressif USB, Arduino USB).",
+        "description": "Identify connected Debian Linux serial ports (/dev/ttyUSB*, /dev/ttyACM*) for ESP32 and Arduino boards (CP210x, CH340, FTDI, Espressif USB, Arduino USB).",
         "inputSchema": {
             "type": "object",
             "properties": {},
@@ -513,7 +513,7 @@ TOOLS = [
     },
     {
         "name": "write_arduino_sketch",
-        "description": "Generate or save an Arduino/ESP32 .ino sketch in the Arduino sketchbook, detect the COM port, and open it in Arduino IDE.",
+        "description": "Generate or save an Arduino/ESP32 .ino sketch in ~/Arduino/<SketchName>/<SketchName>.ino, detect the serial port, and open it in Arduino IDE.",
         "inputSchema": {
             "type": "object",
             "properties": {
