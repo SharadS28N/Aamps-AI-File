@@ -1735,6 +1735,8 @@ _APP_ALIASES: Dict[str, List[str]] = {
     "obsidian": ["obsidian"],
     "camera": ["cheese", "gnome-snapshot"],
     "jarvis display": ["jarvis-display"],
+    "arduino": ["arduino-ide", "arduino"],
+    "arduino ide": ["arduino-ide", "arduino"],
 }
 
 _SITE_ALIASES: Dict[str, str] = {
@@ -1843,6 +1845,10 @@ def launch_application(app_name: str) -> str:
     raw = re.sub(r"^(?:the\s+|app\s+|application\s+)", "", app_name.strip().lower()).strip()
     if not raw:
         return "Please specify which application to open."
+
+    if raw in ("arduino", "arduino ide"):
+        import arduino_ide as _aide
+        return _aide.open_arduino_ide()
 
     if raw in ("display", "night clock", "jarvis display", "kiosk"):
         if IS_LINUX:
@@ -2699,6 +2705,24 @@ def _execute_single_intent(user_text: str) -> Optional[str]:
         return bluetooth_control("on")
     if re.search(r"^(?:turn\s+off|disable)\s+bluetooth$", text):
         return bluetooth_control("off")
+
+    # 17b. Arduino IDE, ESP32/Arduino COM Port Identification & Sketch Writing
+    if re.search(r"(?:(?:identify|find|detect|check|what\s+is|which|show|get|scan)\s+(?:the\s+|my\s+)?(?:com\s*ports?|serial\s*ports?|arduino\s*ports?|esp32\s*ports?)|which\s+port\s+is\s+(?:my\s+)?(?:arduino|esp32))", text):
+        import arduino_ide as _aide
+        return _aide.get_arduino_ports_summary()
+
+    arduino_write_match = re.search(
+        r"(?:open\s+arduino(?:\s+ide)?\s+(?:and\s+)?)?(?:write|create|generate|make)\s+(?:an?\s+)?(?:(esp32|arduino)\s+)?(?:code|sketch|program)(?:\s+(?:for|to|that))?\s+(.+)$",
+        text,
+    )
+    if arduino_write_match:
+        import arduino_ide as _aide
+        board_hint = arduino_write_match.group(1) or "auto"
+        task_desc = arduino_write_match.group(2).strip()
+        res = _aide.write_arduino_sketch(task_desc, board=board_hint, open_in_ide=True)
+        port_msg = f" on {res['selected_port']}" if res.get("selected_port") else " (no COM port currently detected)"
+        return f"Created {res['board']} sketch '{res['sketch_name']}' at {res['sketch_path']}{port_msg}. {res['ide_status']}"
+
     open_app_match = re.search(r"^(?:can\s+you\s+)?(?:please\s+)?(?:open|launch|start|visit|go\s+to)\s+(?:the\s+|my\s+)?([a-z0-9 ./:_-]{2,64})$", text)
     if open_app_match:
         candidate = open_app_match.group(1).strip()
@@ -2725,7 +2749,7 @@ def execute_llm_actions(raw_text: str) -> str:
         return ""
 
     pattern = re.compile(
-        r"\[\[(VIEW|CMD|SPOTLIGHT|SPOTLIGHT_CLEAR|DISMISS_NOTIFICATIONS|LAUNCH_APP|CLOSE_APP|URL|OPEN_PATH|SERVICE|SHELL|SUDO_SHELL|SEND_EMAIL|DRAFT_EMAIL|CREATE_EVENT|ADD_REMINDER|PLAY_VIDEO|PLAY_MUSIC|VOLUME|BRIGHTNESS)(?::([^\]]*))?\]\]",
+        r"\[\[(VIEW|CMD|SPOTLIGHT|SPOTLIGHT_CLEAR|DISMISS_NOTIFICATIONS|LAUNCH_APP|CLOSE_APP|URL|OPEN_PATH|SERVICE|SHELL|SUDO_SHELL|SEND_EMAIL|DRAFT_EMAIL|CREATE_EVENT|ADD_REMINDER|PLAY_VIDEO|PLAY_MUSIC|VOLUME|BRIGHTNESS|ARDUINO_PORT|ARDUINO_CODE)(?::([^\]]*))?\]\]",
         re.IGNORECASE,
     )
     shell_outputs: List[str] = []
@@ -2792,6 +2816,13 @@ def execute_llm_actions(raw_text: str) -> str:
                 set_volume(int(re.sub(r"[^\d]", "", arg) or 70))
             elif tag == "BRIGHTNESS":
                 set_brightness(int(re.sub(r"[^\d]", "", arg) or 75))
+            elif tag == "ARDUINO_PORT":
+                import arduino_ide as _aide
+                shell_outputs.append(_aide.get_arduino_ports_summary())
+            elif tag == "ARDUINO_CODE":
+                import arduino_ide as _aide
+                res = _aide.write_arduino_sketch(arg or "blink LED", open_in_ide=True)
+                shell_outputs.append(f"Saved {res['sketch_path']} and {res['ide_status']}")
         except Exception as e:
             logger.warning(f"Action tag {tag} execution error: {e}")
 
@@ -2851,6 +2882,7 @@ def get_live_system_context() -> str:
         "- Email, Calendar & Reminders: [[SEND_EMAIL:to@example.com | Subject | Body]] | [[DRAFT_EMAIL:to@example.com | Subject | Body]] | [[CREATE_EVENT:Title | YYYY-MM-DD HH:MM | Notes]] | [[ADD_REMINDER:Task | Due]]\n"
         "- Trigger Command Room phase: [[CMD:WELCOME_ALL]] | [[CMD:START_ACT1]] | [[CMD:UNLOCK_VAULT]] | [[CMD:TAMPER_ALERT]] | [[CMD:REJECT_BAD_BLOCK]] | [[CMD:SQUAD_HIJACK:squad1]] | [[CMD:RESET]]\n"
         "- Media & Hardware: [[PLAY_MUSIC:song]] | [[PLAY_VIDEO:query]] | [[VOLUME:75]] | [[BRIGHTNESS:80]]\n"
+        "- Arduino IDE & ESP32: [[LAUNCH_APP:arduino ide]] | [[ARDUINO_PORT]] | [[ARDUINO_CODE:sketch description]]\n"
         f"[LIVE STATUS]: Time: {now.strftime('%A, %b %d %Y, %I:%M %p')} NPT | Weather: {weather} | Display View: {active_view}{spot_str} | Vol: {v}% | Bright: {b}% | Bat: {bat['capacity']}% ({bat['status']}) | CPU: {temp}°C | CCTV: {cctv} | Active App: {app_ctx['app_name']}{cmd_ctx}\n"
         + (f"[ACTIVE TIMERS]: {timers}\n" if "none" not in timers.lower() else "")
     )
