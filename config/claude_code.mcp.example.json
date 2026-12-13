@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "jarvis": {
+      "type": "http",
+      "url": "http://127.0.0.1:8088/api/v1/mcp",
+      "headers": {
+        "Authorization": "Bearer ${JARVIS_API_TOKEN}"
+      }
+    }
+  }
+}

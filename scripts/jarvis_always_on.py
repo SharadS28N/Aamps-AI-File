@@ -193,7 +193,7 @@ def resolve_wake_model() -> str:
 OPENROUTER_DIRECT_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_API_KEY = OPENROUTER_KEY
 OPENJARVIS_URL = "http://127.0.0.1:8000/v1/chat/completions"
-OPENJARVIS_API_KEY = "oj_sk_cxf8oE70I8uNfakH17zps_n4q5-3Yhswmx_bubLXIiY"
+OPENJARVIS_API_KEY = os.environ.get("OPENJARVIS_API_KEY", "").strip()
 
 PRIMARY_MODEL = "gemini-3.5-flash"                 # Tier 1: Direct Google Gemini API (<1.4s latency)
 SECONDARY_MODEL = "meta-llama/llama-3.1-8b-instruct" # Tier 2: OpenRouter fast fallback
@@ -486,6 +486,8 @@ def query_openrouter_direct(model_name: str, messages: list, max_tokens: int = 1
 
 def query_openjarvis_model(model_name, messages, timeout=20):
     """Query OpenJarvis OpenAI-compatible endpoint."""
+    if not OPENJARVIS_API_KEY:
+        raise ValueError("Missing OPENJARVIS_API_KEY")
     payload = json.dumps({
         "model": model_name,
         "messages": messages,

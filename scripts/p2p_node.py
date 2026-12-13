@@ -26,6 +26,14 @@ def sha256_hex(obj) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+def request_headers() -> dict:
+    headers = {"Content-Type": "application/json"}
+    token = os.environ.get("JARVIS_API_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
 def verify_block(block: dict, prev_block: dict | None = None) -> bool:
     saved_hash = block.get("block_hash")
     core = {k: v for k, v in block.items() if k != "block_hash"}
@@ -41,7 +49,7 @@ def post_json(url: str, payload: dict, timeout: float = 4.0) -> dict:
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers=request_headers(),
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -49,7 +57,8 @@ def post_json(url: str, payload: dict, timeout: float = 4.0) -> dict:
 
 
 def get_json(url: str, timeout: float = 4.0) -> dict:
-    with urllib.request.urlopen(url, timeout=timeout) as resp:
+    req = urllib.request.Request(url, headers=request_headers())
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 

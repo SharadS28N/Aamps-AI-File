@@ -31,6 +31,10 @@ SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
 
+from env_config import load_repository_env
+
+load_repository_env()
+
 if os.path.exists("/srv/company-storage/data"):
     SESSIONS_DB = "/home/aamps/.openjarvis/sessions.db"
     TIMERS_FILE = "/srv/company-storage/openjarvis/timers.json"
@@ -198,7 +202,7 @@ OPENROUTER_KEY = load_secret_key(
 GEMINI_KEY = load_secret_key(
     "GEMINI_API_KEY",
     "gemini-api.txt",
-    "AQ.Ab8RN6LVmuWC6agLGPYs6MeaMMO39PrUK6i_NAJx7TG3VoQhDg"
+    ""
 )
 
 

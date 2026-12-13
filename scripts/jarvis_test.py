@@ -14,7 +14,9 @@ import time
 VOICE = "en-US-AriaNeural"
 EDGE_TTS = "/srv/company-storage/openjarvis/src/.venv/bin/edge-tts"
 OJ_URL = "http://127.0.0.1:8000/v1/chat/completions"
-OJ_KEY = "oj_sk_cxf8oE70I8uNfakH17zps_n4q5-3Yhswmx_bubLXIiY"
+OJ_KEY = os.environ.get("OPENJARVIS_API_KEY", "").strip()
+if not OJ_KEY:
+    raise SystemExit("Set OPENJARVIS_API_KEY to run this diagnostic.")
 SOUNDS_DIR = "/srv/company-storage/openjarvis/sounds"
 
 sys.path.insert(0, "/srv/company-storage/openjarvis/src/scripts")

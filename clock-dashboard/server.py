@@ -11,6 +11,17 @@ import sys
 import subprocess
 import queue
 import socket
+import logging
+import logging.handlers
+
+SCRIPTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
+if SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
+
+from env_config import load_repository_env
+from api_security import is_api_request_authorized, validate_bind_host
+
+load_repository_env()
 
 def get_lan_ip():
     """Detect local LAN/Hotspot IPv4 address for scannable QR generation."""
@@ -26,6 +37,28 @@ def get_lan_ip():
 PI_BASE_URL = os.environ.get("PI_AAMPS_URL", "http://192.168.18.159:8000")
 REQUEST_TIMEOUT = 3.0
 PORT = int(os.environ.get("CLOCK_PORT", 8088))
+JARVIS_API_TOKEN = os.environ.get("JARVIS_API_TOKEN", "").strip()
+BIND_HOST = os.environ.get("CLOCK_BIND_HOST", "127.0.0.1").strip()
+validate_bind_host(BIND_HOST, JARVIS_API_TOKEN)
+
+LOGGER = logging.getLogger("jarvis.api")
+LOGGER.setLevel(logging.INFO)
+LOGGER.propagate = False
+if not LOGGER.handlers:
+    log_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+    os.makedirs(log_dir, exist_ok=True)
+    log_format = logging.Formatter("%(asctime)s %(levelname)s %(message)s")
+    file_handler = logging.handlers.RotatingFileHandler(
+        os.path.join(log_dir, "jarvis_api.log"),
+        maxBytes=1_000_000,
+        backupCount=5,
+        encoding="utf-8",
+    )
+    file_handler.setFormatter(log_format)
+    stream_handler = logging.StreamHandler()
+    stream_handler.setFormatter(log_format)
+    LOGGER.addHandler(file_handler)
+    LOGGER.addHandler(stream_handler)
 
 # Load Softwarica Command Room Engine
 try:
@@ -52,7 +85,6 @@ current_screen_view = "clock"  # "clock", "calendar", "commandroom", "telemetry"
 current_spotlight = {"active": False, "title": "", "body": "", "badge": "JARVIS DISPLAY", "qr_url": ""}
 remote_dialogue_history = []
 remote_history_lock = threading.RLock()
-JARVIS_API_TOKEN = os.environ.get("JARVIS_API_TOKEN", "").strip()
 
 
 def _load_agent_modules():
@@ -487,9 +519,36 @@ class ClockRequestHandler(http.server.SimpleHTTPRequestHandler):
         super().__init__(*args, directory=directory, **kwargs)
 
     def log_message(self, format, *args):
-        if args and any(p in str(args[0]) for p in ("/api/view", "/api/music", "/api/weather")):
-            return
-        super().log_message(format, *args)
+        request_path = urllib.parse.urlsplit(self.path).path
+        LOGGER.info(
+            "http client=%s method=%s path=%s",
+            self.client_address[0],
+            self.command,
+            request_path,
+        )
+
+    def require_api_auth(self):
+        if not urllib.parse.urlsplit(self.path).path.startswith("/api/"):
+            return True
+        remote_address = self.client_address[0] if self.client_address else ""
+        authorization = self.headers.get("Authorization", "")
+        if is_api_request_authorized(remote_address, authorization, JARVIS_API_TOKEN):
+            return True
+        request_path = urllib.parse.urlsplit(self.path).path
+        LOGGER.warning(
+            "api_auth_denied client=%s method=%s path=%s",
+            remote_address,
+            self.command,
+            request_path,
+        )
+        if request_path == "/api/v1/mcp":
+            self.send_json(
+                {"jsonrpc": "2.0", "id": None, "error": {"code": -32001, "message": "Unauthorized"}},
+                401,
+            )
+        else:
+            self.send_json({"status": "error", "message": "Unauthorized"}, 401)
+        return False
 
     def send_json(self, data, code=200):
         try:
@@ -499,7 +558,7 @@ class ClockRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -510,7 +569,7 @@ class ClockRequestHandler(http.server.SimpleHTTPRequestHandler):
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
         self.end_headers()
 
     def handle_command_room_action(self, action, params):
@@ -576,6 +635,8 @@ class ClockRequestHandler(http.server.SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         clean_path = parsed.path
         query_params = urllib.parse.parse_qs(parsed.query)
+        if not self.require_api_auth():
+            return
 
         if clean_path in ("/api/music", "/api/music/status"):
             self.send_json(query_unified_music())
@@ -799,6 +860,8 @@ class ClockRequestHandler(http.server.SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         clean_path = parsed.path
         query_params = urllib.parse.parse_qs(parsed.query)
+        if not self.require_api_auth():
+            return
 
         def read_body():
             try:
@@ -1210,9 +1273,6 @@ class ClockRequestHandler(http.server.SimpleHTTPRequestHandler):
             result = forward_pi_post("/api/bluetooth/connect", {"mac": mac}, timeout=6.0)
             self.send_json(result)
         elif clean_path == "/api/v1/mcp":
-            if JARVIS_API_TOKEN and self.headers.get("Authorization") != f"Bearer {JARVIS_API_TOKEN}":
-                self.send_json({"jsonrpc": "2.0", "id": None, "error": {"code": -32001, "message": "Unauthorized"}}, 401)
-                return
             body = read_body()
             req_id = body.get("id")
             method = body.get("method")
@@ -1233,27 +1293,40 @@ class ClockRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json({"jsonrpc": "2.0", "id": req_id, "result": {"tools": mcp.TOOLS}})
                 return
             elif method == "tools/call":
+                tool_name = str(params.get("name") or "")[:80].replace("\n", "")
                 try:
-                    out = mcp.handle_call(params.get("name"), params.get("arguments") or {})
+                    out = mcp.handle_call(tool_name, params.get("arguments") or {})
+                    LOGGER.info("mcp_tool_call client=%s tool=%s outcome=success", self.client_address[0], tool_name)
                     txt = json.dumps(out, indent=2) if isinstance(out, (dict, list)) else str(out)
                     self.send_json({"jsonrpc": "2.0", "id": req_id, "result": {"content": [{"type": "text", "text": txt}]}})
                 except Exception as e:
+                    LOGGER.warning(
+                        "mcp_tool_call client=%s tool=%s outcome=error error_type=%s",
+                        self.client_address[0],
+                        tool_name,
+                        type(e).__name__,
+                    )
                     self.send_json({"jsonrpc": "2.0", "id": req_id, "error": {"code": -32603, "message": str(e)}})
                 return
             self.send_json({"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Method not found: {method}"}}, 400)
             return
 
         elif clean_path == "/api/v1/execute":
-            if JARVIS_API_TOKEN and self.headers.get("Authorization") != f"Bearer {JARVIS_API_TOKEN}":
-                self.send_json({"status": "error", "message": "Unauthorized"}, 401)
-                return
             body = read_body()
             _, hc, mcp = _load_agent_modules()
             if body.get("tool"):
+                tool_name = str(body["tool"])[:80].replace("\n", "")
                 try:
-                    res = mcp.handle_call(body["tool"], body.get("args") or {})
-                    self.send_json({"status": "ok", "tool": body["tool"], "result": res})
+                    res = mcp.handle_call(tool_name, body.get("args") or {})
+                    LOGGER.info("mcp_tool_call client=%s tool=%s outcome=success", self.client_address[0], tool_name)
+                    self.send_json({"status": "ok", "tool": tool_name, "result": res})
                 except Exception as e:
+                    LOGGER.warning(
+                        "mcp_tool_call client=%s tool=%s outcome=error error_type=%s",
+                        self.client_address[0],
+                        tool_name,
+                        type(e).__name__,
+                    )
                     self.send_json({"status": "error", "message": str(e)}, 400)
                 return
             prompt = (body.get("prompt") or "").strip()
@@ -1327,8 +1400,8 @@ if __name__ == "__main__":
         _ae.start_email_monitor(interval_sec=300)
     except Exception:
         pass
-    with ThreadedTCPServer(("", PORT), ClockRequestHandler) as httpd:
-        print(f"Clock Dashboard Server running on port {PORT} (Pi music: {PI_BASE_URL})")
+    with ThreadedTCPServer((BIND_HOST, PORT), ClockRequestHandler) as httpd:
+        print(f"Clock Dashboard Server running on {BIND_HOST}:{PORT} (Pi music: {PI_BASE_URL})")
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:
