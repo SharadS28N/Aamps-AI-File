@@ -2592,6 +2592,37 @@ def _execute_single_intent(user_text: str) -> Optional[str]:
     if re.search(r"^(?:please\s+)?(?:show|open|switch\s+to|display)\s+(?:the\s+)?(?:iot|lights?|ambient|esp32|vision|sensors?)(?:\s+(?:panel|screen|view|tab|dashboard))?\b", text):
         return set_night_clock_view("iot")
 
+    # 14b2. Calendar / Events CRUD Fast-Path (SQLite local calendar via agentic_engine)
+    if re.search(r"(?:list|show|what\s+are|check)\s+(?:my\s+)?(?:calendar\s+events?|upcoming\s+events?|scheduled\s+events?|meetings?)", text):
+        import agentic_engine as _ae
+        evs = _ae.list_events(limit=8)
+        if not evs:
+            return "You have no scheduled events on your calendar."
+        return "Upcoming events: " + "; ".join(f"#{e['id']} {e['title']} ({e.get('start_time') or e.get('status') or 'scheduled'})" for e in evs[:5]) + "."
+
+    ev_add = re.search(r"(?:add|schedule|create|set)\s+(?:a\s+|an\s+)?(?:calendar\s+)?(?:event|meeting)\s+(.+?)\s+(?:on|at|for)\s+(.+)", text)
+    if ev_add:
+        import agentic_engine as _ae
+        title = ev_add.group(1).strip()
+        when_str = ev_add.group(2).strip()
+        created = _ae.create_event(title, when_str, source="voice")
+        return f"Scheduled event #{created.get('id')} '{title}' for {when_str}."
+
+    ev_del = re.search(r"(?:delete|remove|cancel)\s+(?:calendar\s+)?(?:event|meeting)\s+#?(\d+)", text)
+    if ev_del:
+        import agentic_engine as _ae
+        eid = int(ev_del.group(1))
+        ok = _ae.delete_event(eid)
+        return f"Deleted event #{eid} from your calendar." if ok else f"Event #{eid} was not found."
+
+    ev_upd = re.search(r"(?:update|move|reschedule)\s+(?:calendar\s+)?(?:event|meeting)\s+#?(\d+)\s+to\s+(.+)", text)
+    if ev_upd:
+        import agentic_engine as _ae
+        eid = int(ev_upd.group(1))
+        new_when = ev_upd.group(2).strip()
+        updated = _ae.update_event(eid, {"start_time": new_when})
+        return f"Rescheduled event #{eid} to {new_when}." if updated else f"Event #{eid} was not found."
+
     # 14c. Ambient Lighting & ESP32 Node 001 (Dry-Run Safe Until Plugged In)
     light_color_match = re.search(r"(?:set|change|turn|switch)\s+(?:the\s+)?(?:ambient\s+)?lights?\s+(?:to\s+)?(emerald|green|cyan|blue|purple|amber|warm|white|red|off)", text)
     if light_color_match:
@@ -2803,7 +2834,7 @@ def execute_llm_actions(raw_text: str) -> str:
         return ""
 
     pattern = re.compile(
-        r"\[\[(VIEW|SPOTLIGHT|SPOTLIGHT_CLEAR|DISMISS_NOTIFICATIONS|LAUNCH_APP|CLOSE_APP|URL|OPEN_PATH|SERVICE|SHELL|SUDO_SHELL|SEND_EMAIL|DRAFT_EMAIL|CREATE_EVENT|ADD_REMINDER|LIGHT|WELCOME_SCENE|VISION|NOTE|MKDIR|PLAY_VIDEO|PLAY_MUSIC|VOLUME|BRIGHTNESS|ARDUINO_PORT|ARDUINO_CODE)(?::([^\]]*))?\]\]",
+        r"\[\[(VIEW|SPOTLIGHT|SPOTLIGHT_CLEAR|DISMISS_NOTIFICATIONS|LAUNCH_APP|CLOSE_APP|URL|OPEN_PATH|SERVICE|SHELL|SUDO_SHELL|SEND_EMAIL|DRAFT_EMAIL|CREATE_EVENT|UPDATE_EVENT|DELETE_EVENT|LIST_EVENTS|ADD_REMINDER|LIGHT|WELCOME_SCENE|VISION|NOTE|MKDIR|PLAY_VIDEO|PLAY_MUSIC|VOLUME|BRIGHTNESS|ARDUINO_PORT|ARDUINO_CODE)(?::([^\]]*))?\]\]",
         re.IGNORECASE,
     )
     shell_outputs: List[str] = []
@@ -2852,6 +2883,28 @@ def execute_llm_actions(raw_text: str) -> str:
                 if len(parts) >= 2:
                     import agentic_engine as ae
                     ae.create_event(parts[0], parts[1], notes=parts[2] if len(parts) == 3 else "", source="jarvis_llm")
+            elif tag == "UPDATE_EVENT":
+                parts = [p.strip() for p in arg.split("|", 3)]
+                if len(parts) >= 2 and parts[0].isdigit():
+                    import agentic_engine as ae
+                    upd = {}
+                    if len(parts) >= 2 and parts[1]:
+                        upd["title"] = parts[1]
+                    if len(parts) >= 3 and parts[2]:
+                        upd["start_time"] = parts[2]
+                    if len(parts) >= 4 and parts[3]:
+                        upd["notes"] = parts[3]
+                    if upd:
+                        ae.update_event(int(parts[0]), upd)
+            elif tag == "DELETE_EVENT":
+                if arg.strip().lstrip("#").isdigit():
+                    import agentic_engine as ae
+                    ae.delete_event(int(arg.strip().lstrip("#")))
+            elif tag == "LIST_EVENTS":
+                import agentic_engine as ae
+                evs = ae.list_events(limit=5)
+                if evs:
+                    shell_outputs.append("; ".join(f"#{e['id']} {e['title']} ({e.get('start_time','')})" for e in evs))
             elif tag == "ADD_REMINDER":
                 parts = [p.strip() for p in arg.split("|", 1)]
                 if parts:
@@ -2948,7 +3001,7 @@ def get_live_system_context() -> str:
         "- Clear desktop notifications & overlays: [[DISMISS_NOTIFICATIONS]]\n"
         "- Open/close desktop apps, URLs, folders: [[LAUNCH_APP:app_name]] | [[CLOSE_APP:app_name]] | [[URL:https://...]] | [[OPEN_PATH:~/Downloads]]\n"
         "- Manage services or run shell/sudo commands: [[SERVICE:restart service_name]] | [[SHELL:command]] | [[SUDO_SHELL:command]]\n"
-        "- Email, Calendar, Reminders & Notes: [[SEND_EMAIL:to|subject|body]] | [[DRAFT_EMAIL:to|subject|body]] | [[CREATE_EVENT:title|when|notes]] | [[ADD_REMINDER:text|time]] | [[NOTE:title|body]] | [[MKDIR:path]]\n""- Ambient Lighting, Vision & Arduino: [[LIGHT:emerald]] | [[WELCOME_SCENE]] | [[VISION:question]] | [[ARDUINO_PORT]] | [[ARDUINO_CODE:prompt]]\n"
+        "- Email, Calendar, Reminders & Notes: [[SEND_EMAIL:to|subject|body]] | [[DRAFT_EMAIL:to|subject|body]] | [[CREATE_EVENT:title|when|notes]] | [[UPDATE_EVENT:id|title|when|notes]] | [[DELETE_EVENT:id]] | [[LIST_EVENTS]] | [[ADD_REMINDER:text|time]] | [[NOTE:title|body]] | [[MKDIR:path]]\n""- Ambient Lighting, Vision & Arduino: [[LIGHT:emerald]] | [[WELCOME_SCENE]] | [[VISION:question]] | [[ARDUINO_PORT]] | [[ARDUINO_CODE:prompt]]\n"
         "- Media & Hardware: [[PLAY_MUSIC:song]] | [[PLAY_VIDEO:query]] | [[VOLUME:75]] | [[BRIGHTNESS:80]]\n"
         f"[LIVE STATUS]: Time: {now.strftime('%A, %b %d %Y, %I:%M %p')} NPT | Weather: {weather} | Display View: {active_view}{spot_str} | Vol: {v}% | Bright: {b}% | Bat: {bat['capacity']}% ({bat['status']}) | CPU: {temp}°C | CCTV: {cctv} | Active App: {app_ctx['app_name']}{iot_ctx}\n"
         + (f"[ACTIVE TIMERS]: {timers}\n" if "none" not in timers.lower() else "")
