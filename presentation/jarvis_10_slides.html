@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>JARVIS — Autonomous Personal AI &amp; IoT Architecture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --emerald: #059669;
+    --emerald-dark: #047857;
+    --pine: #064e3b;
+    --mint: #10b981;
+    --sage: #d1fae5;
+    --sage-soft: #ecf7f1;
+    --cream: #faf7f2;
+    --white: #ffffff;
+    --ink: #1f2937;
+    --muted: #4b5563;
+    --line: #d6e4dc;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #0d1f18;
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    overflow: hidden;
+  }
+  .deck {
+    position: relative;
+    width: 100vw; height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .slide {
+    position: absolute;
+    width: min(96vw, calc(96vh * 16 / 9));
+    height: min(96vh, calc(96vw * 9 / 16));
+    background: var(--cream);
+    border-radius: 18px;
+    box-shadow: 0 28px 80px rgba(0,0,0,0.42);
+    padding: 44px 54px;
+    display: none;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+  }
+  .slide.active { display: flex; }
+  .slide.emerald-bg {
+    background: var(--emerald);
+    color: var(--white);
+  }
+  .slide.emerald-bg .eyebrow { color: var(--sage); }
+  .slide.emerald-bg h1, .slide.emerald-bg h2 { color: var(--white); }
+  .slide.emerald-bg .footer { color: rgba(255,255,255,0.78); border-color: rgba(255,255,255,0.22); }
+
+  .eyebrow {
+    font-family: "Plus Jakarta Sans", sans-serif;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--emerald);
+    margin-bottom: 10px;
+  }
+  h1 {
+    font-family: "Plus Jakarta Sans", sans-serif;
+    font-size: clamp(32px, 4.1vw, 56px);
+    font-weight: 800;
+    line-height: 1.06;
+    color: var(--pine);
+    letter-spacing: -0.025em;
+  }
+  h2 {
+    font-family: "Plus Jakarta Sans", sans-serif;
+    font-size: clamp(24px, 2.7vw, 38px);
+    font-weight: 800;
+    line-height: 1.12;
+    color: var(--emerald-dark);
+    letter-spacing: -0.02em;
+    margin-bottom: 14px;
+  }
+  h3 {
+    font-family: "Plus Jakarta Sans", sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--pine);
+    margin-bottom: 6px;
+  }
+  p, li {
+    font-size: clamp(13px, 1.28vw, 16.5px);
+    line-height: 1.5;
+    color: var(--muted);
+  }
+  .body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 18px;
+    min-height: 0;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 32px;
+    align-items: center;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+  .grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+  }
+  .card {
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px 20px;
+  }
+  .card.accent {
+    background: var(--sage-soft);
+    border-color: #a7f3d0;
+  }
+  .badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--sage);
+    color: var(--pine);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .illus {
+    width: 100%;
+    max-height: 360px;
+    object-fit: cover;
+    border-radius: 16px;
+    border: 2px solid var(--line);
+    background: var(--white);
+  }
+  .illus-tall {
+    width: 100%;
+    height: 100%;
+    max-height: 410px;
+    object-fit: cover;
+    border-radius: 16px;
+    border: 2px solid rgba(255,255,255,0.28);
+  }
+  .list-clean { list-style: none; display: grid; gap: 10px; }
+  .list-clean li {
+    padding-left: 20px;
+    position: relative;
+  }
+  .list-clean li::before {
+    content: "";
+    position: absolute;
+    left: 0; top: 9px;
+    width: 8px; height: 8px;
+    border-radius: 999px;
+    background: var(--emerald);
+  }
+  .flow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+  .node {
+    flex: 1;
+    background: var(--white);
+    border: 1.5px solid var(--emerald);
+    border-radius: 12px;
+    padding: 14px 12px;
+    text-align: center;
+  }
+  .node strong {
+    display: block;
+    font-size: 13px;
+    color: var(--pine);
+    margin-bottom: 4px;
+  }
+  .node span {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .arrow {
+    color: var(--emerald);
+    font-weight: 800;
+    font-size: 20px;
+    flex: 0 0 auto;
+  }
+  .states {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  .state-chip {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .dot {
+    width: 14px; height: 14px;
+    border-radius: 999px;
+    flex: 0 0 14px;
+  }
+  .footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .controls {
+    position: fixed;
+    bottom: 14px; right: 20px;
+    display: flex; gap: 8px;
+    z-index: 20;
+  }
+  .controls button {
+    background: rgba(6, 78, 59, 0.9);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .controls button:hover { background: var(--emerald); }
+  @media print {
+    html, body { background: white; overflow: visible; }
+    .deck { display: block; height: auto; width: auto; }
+    .slide {
+      position: relative;
+      display: flex !important;
+      width: 100%; height: 100vh;
+      border-radius: 0; box-shadow: none;
+      page-break-after: always;
+    }
+    .controls { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="deck">
+
+  <!-- SLIDE 1: TITLE -->
+  <section class="slide emerald-bg active">
+    <div class="eyebrow">Personal AI &amp; IoT Engineering Showcase</div>
+    <div class="body grid-2">
+      <div>
+        <h1>JARVIS:<br/>Autonomous Personal AI &amp; IoT</h1>
+        <p style="color:#ecfdf5; font-size:18px; margin-top:18px; max-width:520px;">
+          A sovereign, voice-first desktop assistant built on OpenJarvis, OpenUltron capabilities, multi-tier LLM routing (Gemini, Groq, Ollama), OpenCV vision, and ESP32 ambient lighting.
+        </p>
+        <div style="margin-top:26px; display:flex; gap:10px; flex-wrap:wrap;">
+          <span class="badge" style="background:rgba(255,255,255,0.18); color:#fff;">Debian 13 &bull; 8 Threads</span>
+          <span class="badge" style="background:rgba(255,255,255,0.18); color:#fff;">Offline-Capable Voice</span>
+          <span class="badge" style="background:rgba(255,255,255,0.18); color:#fff;">ESP32 WS2812B Ready</span>
+        </div>
+      </div>
+      <div>
+        <img class="illus-tall" src="assets/jarvis_team_collage.jpg" alt="JARVIS editorial team collage in emerald green" />
+      </div>
+    </div>
+    <div class="footer">
+      <span>JARVIS Personal AI Architecture</span>
+      <span>Slide 1 / 10</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 2: WHY LOCAL-FIRST PERSONAL AI -->
+  <section class="slide">
+    <div class="eyebrow">01 &bull; Motivation</div>
+    <div class="body grid-2">
+      <div>
+        <h2>From Passive Chatbots to an Autonomous OS Assistant</h2>
+        <p>Most assistants answer questions in a browser tab. JARVIS runs directly on your machine as a persistent service layer that listens, reasons, executes real system tools, and responds in natural speech.</p>
+        <ul class="list-clean" style="margin-top:16px;">
+          <li><strong>Local ownership:</strong> Audio capture, wake-word, and STT execute locally on Debian.</li>
+          <li><strong>Real OS agency:</strong> Launches apps, manages services, creates files, reads mail, and sets reminders.</li>
+          <li><strong>Resilient routing:</strong> Automatically falls back across Gemini, Groq, OpenRouter, and local Ollama.</li>
+          <li><strong>Persistent display:</strong> Keeps the Night Clock dashboard running on port 8088.</li>
+        </ul>
+      </div>
+      <img class="illus" src="assets/jarvis_roundtable.jpg" alt="Students collaborating around laptops and an ESP32 board" />
+    </div>
+    <div class="footer">
+      <span>Why Local-First AI Matters</span>
+      <span>Slide 2 / 10</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 3: SYSTEM ARCHITECTURE -->
+  <section class="slide">
+    <div class="eyebrow">02 &bull; Architecture</div>
+    <div class="body">
+      <h2>End-to-End Modular Architecture</h2>
+      <div class="grid-2" style="grid-template-columns: 1.15fr 0.85fr;">
+        <div style="display:grid; gap:14px;">
+          <div class="card accent">
+            <h3>Voice &amp; Audio Layer</h3>
+            <p>OpenWakeWord (<code>hey_jarvis_v0.1</code>) &rarr; DSP CNC Filter &rarr; Silero VAD &rarr; Faster-Whisper (<code>tiny.en</code> int8) &rarr; Edge-TTS (<code>BrianNeural</code>).</p>
+          </div>
+          <div class="card">
+            <h3>Intelligence Router (4-Tier Failover)</h3>
+            <p>Fast-path local intents (&lt;5 ms) &rarr; Tier 1 Gemini Cloud &rarr; Tier 2 Groq Cloud (<code>openai/gpt-oss-20b</code>) &rarr; Tier 3 OpenRouter &rarr; Tier 4 Local Ollama (<code>qwen2.5:1.5b</code>).</p>
+          </div>
+          <div class="card">
+            <h3>Action, MCP &amp; Hardware Layer</h3>
+            <p><code>hardware_control.py</code>, <code>jarvis_mcp_server.py</code> (58 tools), <code>jarvis_opencode_adapter.py</code> (port 8091), OpenCV vision, and ESP32 USB-serial bridge.</p>
+          </div>
+        </div>
+        <img class="illus" src="assets/jarvis_whiteboard_arch.jpg" alt="Students reviewing JARVIS architecture diagram on a whiteboard" />
+      </div>
+    </div>
+    <div class="footer">
+      <span>System Architecture Overview</span>
+      <span>Slide 3 / 10</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 4: VOICE INTELLIGENCE PIPELINE -->
+  <section class="slide">
+    <div class="eyebrow">03 &bull; Voice Pipeline</div>
+    <div class="body">
+      <h2>Low-Latency Hands-Free Voice Loop</h2>
+      <p>Engineered to run comfortably within 7.6 GB RAM on an Intel Core i5-8250U without cloud audio streaming.</p>
+      <div class="flow" style="margin-top:8px;">
+        <div class="node"><strong>1. Wake Word</strong><span>hey_jarvis_v0.1<br/>threshold 0.46</span></div>
+        <div class="arrow">&rarr;</div>
+        <div class="node"><strong>2. DSP Filter</strong><span>DC removal &amp;<br/>noise-floor gate</span></div>
+        <div class="arrow">&rarr;</div>
+        <div class="node"><strong>3. Silero VAD</strong><span>End-of-speech<br/>isolation</span></div>
+        <div class="arrow">&rarr;</div>
+        <div class="node"><strong>4. Whisper STT</strong><span>tiny.en (int8)<br/>local CPU</span></div>
+        <div class="arrow">&rarr;</div>
+        <div class="node"><strong>5. Router + TTS</strong><span>Edge-TTS cache<br/>BrianNeural</span></div>
+      </div>
+      <div class="grid-3" style="margin-top:14px;">
+        <div class="card">
+          <span class="badge">Noise Control</span>
+          <h3>Echo &amp; Barge-In Safe</h3>
+          <p>Flushes PortAudio buffers after speaking and pauses active media automatically when the wake word triggers.</p>
+        </div>
+        <div class="card">
+          <span class="badge">Speed</span>
+          <h3>Pre-Warmed TTS Cache</h3>
+          <p>Frequently used replies are synthesized once via in-process Edge-TTS for near-instant playback.</p>
+        </div>
+        <div class="card">
+          <span class="badge">Memory</span>
+          <h3>Bounded Context</h3>
+          <p>Retains the last 8 conversation turns to avoid rambling loops and reduce token consumption.</p>
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <span>Voice Interaction Engineering</span>
+      <span>Slide 4 / 10</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 5: INTELLIGENT MODEL ROUTING -->
+  <section class="slide">
+    <div class="eyebrow">04 &bull; Reasoning Engine</div>
+    <div class="body">
+      <h2>Multi-Tier Cloud + Local Model Routing</h2>
+      <div class="grid-4">
+        <div class="card accent">
+          <span class="badge">Fast Path</span>
+          <h3>Local Regex</h3>
+          <p>Volume, brightness, time, weather, lights, timers, and app launches execute locally in milliseconds with zero API cost.</p>
+        </div>
+        <div class="card">
+          <span class="badge">Tier 1</span>
+          <h3>Google Gemini</h3>
+          <p>Primary cloud reasoning for complex queries, tool-tag generation, and contextual answers via server-side env keys.</p>
+        </div>
+        <div class="card">
+          <span class="badge">Tier 2</span>
+          <h3>Groq Cloud</h3>
+          <p>Ultra-fast OpenAI-compatible fallback using <code>openai/gpt-oss-20b</code> for rapid conversational continuity.</p>
+        </div>
+        <div class="card">
+          <span class="badge">Tier 3 &amp; 4</span>
+          <h3>OpenRouter &amp; Ollama</h3>
+          <p>Cloud overflow plus fully offline local fallback (<code>qwen2.5:1.5b</code> / <code>0.5b</code>) when internet drops.</p>
+        </div>
+      </div>
+      <div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:20px;">
+        <div>
+          <h3>OpenCode &amp; MCP Tool Integration</h3>
+          <p><code>jarvis_opencode_adapter.py</code> (port 8091) bridges OpenAI-compatible tool calls and MCP tools (<code>jarvis_mcp_server.py</code>) with Gemini schema sanitization.</p>
+        </div>
+        <span class="badge" style="margin:0; white-space:nowrap;">58 MCP Tools</span>
+      </div>
+    </div>
+    <div class="footer">
+      <span>Resilient AI Routing</span>
+      <span>Slide 5 / 10</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 6: AUTONOMOUS CORE & OPENULTRON FEATURES -->
+  <section class="slide">
+    <div class="eyebrow">05 &bull; Productivity &amp; Agency</div>
+    <div class="body grid-2">
+      <img class="illus" src="assets/jarvis_iot_voice_desk.jpg" alt="Students working with JARVIS voice, mail, calendar, and IoT icons" />
+      <div style="display:grid; gap:12px;">
+        <h2>Autonomous OS &amp; OpenUltron Capabilities</h2>
+        <div class="card">
+          <h3>Communication &amp; Scheduling</h3>
+          <p>Read, draft, and send email/Gmail; auto-schedule events, reminders, timers, and morning briefings grounded in live data.</p>
+        </div>
+        <div class="card">
+          <h3>PC Care &amp; Developer Workflow</h3>
+          <p>Directory creation, local Markdown notes, clipboard read/write, PipeWire audio switching, cache cleanup preview, and update checks.</p>
+        </div>
+        <div class="card accent">
+          <h3>Tiered Approval Queue</h3>
+          <p>SQLite-backed approval rules (<code>trivial</code> to <code>high</code>) ensure destructive or outbound actions require explicit user confirmation.</p>
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <span>Everyday Automation &amp; OpenUltron Upgrades</span>
+      <span>Slide 6 / 10</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 7: COMPUTER VISION -->
+  <section class="slide">
+    <div class="eyebrow">06 &bull; Computer Vision</div>
+    <div class="body">
+      <h2>Privacy-First Vision with OpenCV &amp; Moondream</h2>
+      <div class="grid-3">
+        <div class="card accent">
+          <span class="badge">Explicit Control</span>
+          <h3>Off By Default</h3>
+          <p>No continuous background recording. Camera activates only when explicitly armed or asked &ldquo;what do you see?&rdquo;</p>
+        </div>
+        <div class="card">
+          <span class="badge">OpenCV 5.1</span>
+          <h3>Lightweight Analysis</h3>
+          <p>Discovers <code>/dev/video0</code>, measures room brightness, estimates motion score, counts faces via Haar cascade, and extracts dominant colors.</p>
+        </div>
+        <div class="card">
+          <span class="badge">Local VLM</span>
+          <h3>Moondream Fallback</h3>
+          <p>Encodes a single resized frame (max 640 px) for local Ollama <code>moondream:latest</code> scene description without sending video to the cloud.</p>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Future Vision Expansion</h3>
+        <p>External phone camera support, gesture-based playback control (stop/pause), and event-driven room reactions integrated cleanly through <code>vision_engine.py</code>.</p>
+      </div>
+    </div>
+    <div class="footer">
+      <span>On-Demand Visual Intelligence</span>
+      <span>Slide 7 / 10</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 8: ESP32 & AMBIENT LIGHTING -->
+  <section class="slide">
+    <div class="eyebrow">07 &bull; IoT Automation</div>
+    <div class="body">
+      <h2>ESP32 Node 001 &amp; WS2812B Ambient Lighting</h2>
+      <div class="states">
+        <div class="state-chip"><span class="dot" style="background:#0f3d2e"></span><div><h3>Idle</h3><p>Dim ambient glow</p></div></div>
+        <div class="state-chip"><span class="dot" style="background:#06b6d4"></span><div><h3>Listening</h3><p>Cyan breathing pulse</p></div></div>
+        <div class="state-chip"><span class="dot" style="background:#6366f1"></span><div><h3>Thinking</h3><p>Blue / violet wave</p></div></div>
+        <div class="state-chip"><span class="dot" style="background:#059669"></span><div><h3>Speaking</h3><p>Synchronized green</p></div></div>
+        <div class="state-chip"><span class="dot" style="background:#f59e0b"></span><div><h3>Executing</h3><p>Progress sweep</p></div></div>
+        <div class="state-chip"><span class="dot" style="background:#fbbf24"></span><div><h3>Focus / Warm</h3><p>Low-brightness scene</p></div></div>
+      </div>
+      <div class="grid-2" style="margin-top:6px;">
+        <div class="card">
+          <h3>USB-Serial NDJSON Protocol (115200 baud)</h3>
+          <p><code>esp32_bridge.py</code> sends allowlisted high-level commands (<code>set_state</code>, <code>set_color</code>, <code>set_palette</code>). The ESP32 runs animations locally and falls back to dry-run mode cleanly when unplugged.</p>
+        </div>
+        <div class="card accent">
+          <h3>Electrical Safety Note (5V 2A Supply)</h3>
+          <p>~120 WS2812B LEDs at full white draw up to 7.2 A. Always cap brightness conservatively, share a common GND between ESP32 and strip, and never power the strip from the ESP32 3.3V pin.</p>
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <span>Physical AI &amp; Lighting Control</span>
+      <span>Slide 8 / 10</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 9: SECURITY & DEPLOYMENT -->
+  <section class="slide">
+    <div class="eyebrow">08 &bull; Security &amp; Operations</div>
+    <div class="body grid-2">
+      <div>
+        <h2>Safe Architecture &amp; Live Services</h2>
+        <ul class="list-clean" style="margin-top:12px;">
+          <li><strong>Zero secrets in code:</strong> API keys live solely in <code>~/.config/openjarvis/server.env</code> (mode <code>0600</code>) and ignored local files.</li>
+          <li><strong>Allowlisted IoT commands:</strong> Bounded 512-byte NDJSON payloads prevent arbitrary shell execution over serial.</li>
+          <li><strong>Tiered permissions:</strong> Outbound email, deletions, and upgrades go through structured approval checks.</li>
+          <li><strong>Persistent Night Clock:</strong> <code>clock-server.service</code> (:8088) and <code>clock-kiosk.service</code> remain untouched and live.</li>
+        </ul>
+      </div>
+      <div class="card" style="display:grid; gap:10px;">
+        <h3>Live Host Snapshot (aamps-laptop)</h3>
+        <p><strong>OS:</strong> Debian 13 (trixie) &bull; i5-8250U (8 threads)</p>
+        <p><strong>Memory:</strong> 7.6 GB RAM &bull; ~3.3 GB available</p>
+        <p><strong>Services:</strong> <code>ollama</code>, <code>openjarvis</code> (:8000), <code>jarvis-voice</code>, <code>jarvis-opencode-adapter</code> (:8091), <code>clock-server</code> (:8088), <code>clock-kiosk</code></p>
+        <p><strong>Remote UI:</strong> <code>http://100.86.58.47:8088/remote</code></p>
+      </div>
+    </div>
+    <div class="footer">
+      <span>Security, Privacy &amp; Reliability</span>
+      <span>Slide 9 / 10</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 10: DEMO FLOW & ROADMAP -->
+  <section class="slide emerald-bg">
+    <div class="eyebrow">09 &bull; Live Demo &amp; Next Steps</div>
+    <div class="body grid-2">
+      <div>
+        <h1>What Comes Next</h1>
+        <ul class="list-clean" style="margin-top:20px;">
+          <li style="color:#ecfdf5;"><strong>Demo 1 — Voice &amp; Routing:</strong> Ask live questions answered via Gemini / Groq with fast local commands.</li>
+          <li style="color:#ecfdf5;"><strong>Demo 2 — Autonomy:</strong> Morning briefing, notes, email drafting, PC care, and app launching.</li>
+          <li style="color:#ecfdf5;"><strong>Demo 3 — Vision:</strong> On-demand OpenCV frame check &amp; dominant room color extraction.</li>
+          <li style="color:#ecfdf5;"><strong>Demo 4 — IoT Lighting:</strong> Wire ESP32 + WS2812B (conservative current cap) to sync live states.</li>
+        </ul>
+      </div>
+      <div class="card" style="background:rgba(255,255,255,0.12); border-color:rgba(255,255,255,0.28); color:#fff;">
+        <h3 style="color:#ecfdf5; font-size:20px; margin-bottom:10px;">Questions &amp; Discussion</h3>
+        <p style="color:#d1fae5;">Architecture source runs live on Debian Linux with modular Python services, MCP tooling, OpenCV 5.1, and dry-run-safe ESP32 serial control.</p>
+        <div style="margin-top:18px; padding-top:14px; border-top:1px solid rgba(255,255,255,0.22); font-size:13px; color:#a7f3d0;">
+          Use &larr; / &rarr; arrow keys to navigate &bull; Print to PDF for handouts
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <span>Thank You &bull; JARVIS Personal AI</span>
+      <span>Slide 10 / 10</span>
+    </div>
+  </section>
+
+</div>
+
+<div class="controls">
+  <button id="prevBtn" type="button">&larr; Prev</button>
+  <button id="nextBtn" type="button">Next &rarr;</button>
+</div>
+
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  let idx = 0;
+  function show(n) {
+    idx = (n + slides.length) % slides.length;
+    slides.forEach((s, i) => s.classList.toggle('active', i === idx));
+  }
+  document.getElementById('prevBtn').addEventListener('click', () => show(idx - 1));
+  document.getElementById('nextBtn').addEventListener('click', () => show(idx + 1));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') show(idx + 1);
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') show(idx - 1);
+    if (e.key === 'Home') show(0);
+    if (e.key === 'End') show(slides.length - 1);
+  });
+</script>
+</body>
+</html>

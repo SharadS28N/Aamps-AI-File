@@ -22,6 +22,12 @@ import platform
 import shutil
 from typing import Optional, Dict, Any, List
 
+try:
+    from env_config import load_repository_env
+    load_repository_env()
+except Exception:
+    pass
+
 IS_LINUX = platform.system() == "Linux"
 IS_WINDOWS = platform.system() == "Windows"
 IS_MACOS = platform.system() == "Darwin"
@@ -30,10 +36,6 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
-
-from env_config import load_repository_env
-
-load_repository_env()
 
 if os.path.exists("/srv/company-storage/data"):
     SESSIONS_DB = "/home/aamps/.openjarvis/sessions.db"
@@ -62,8 +64,8 @@ NIGHT_CLOCK_API = "http://127.0.0.1:8088/api/view"
 WEATHER_API = "http://127.0.0.1:8088/api/weather"
 ASSISTANT_STATE_API = "http://127.0.0.1:8088/api/assistant/state"
 SPOTLIGHT_API = "http://127.0.0.1:8088/api/display/spotlight"
-CMD_ROOM_EVENT_API = "http://127.0.0.1:8088/api/command-room/event"
-CMD_ROOM_STATE_API = "http://127.0.0.1:8088/api/command-room/state"
+IOT_STATE_API = "http://127.0.0.1:8088/api/iot/state"
+VISION_STATE_API = "http://127.0.0.1:8088/api/vision/state"
 OLLAMA_GEN_API = "http://127.0.0.1:11434/api/generate"
 
 try:
@@ -318,6 +320,13 @@ def notify_assistant_state(state: str, query: str = "", text: str = "", model: s
         "timestamp": time.time()
     }
     _http_post_json(ASSISTANT_STATE_API, payload, timeout=0.6)
+    def _sync_esp32():
+        try:
+            import esp32_bridge as _eb
+            _eb.bridge.set_assistant_state(state, reason=text[:80] or query[:80])
+        except Exception:
+            pass
+    threading.Thread(target=_sync_esp32, daemon=True).start()
 
 
 def reset_assistant_state_delayed(delay: float = 6.0, source: str = "webui") -> None:
@@ -690,7 +699,7 @@ def play_music(query: str = "") -> str:
 
     # Terminate any existing background mpv player cleanly
     try:
-        subprocess.run(["killall", "-9", "mpv"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1)
+        subprocess.run(["pkill", "-TERM", "-x", "mpv"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1)
     except Exception:
         pass
 
@@ -766,7 +775,7 @@ def close_video() -> str:
     except Exception:
         pass
     try:
-        subprocess.run(["killall", "-9", "mpv"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1)
+        subprocess.run(["pkill", "-TERM", "-x", "mpv"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1)
     except Exception:
         pass
     return "Video playback closed."
@@ -791,7 +800,7 @@ def play_video(query: str = "") -> str:
 
     # Terminate any running mpv instances
     try:
-        subprocess.run(["killall", "-9", "mpv"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1)
+        subprocess.run(["pkill", "-TERM", "-x", "mpv"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1)
     except Exception:
         pass
 
@@ -835,7 +844,7 @@ def stop_music() -> str:
     except Exception:
         pass
     try:
-        subprocess.run(["killall", "-9", "mpv"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1)
+        subprocess.run(["pkill", "-TERM", "-x", "mpv"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1)
     except Exception:
         pass
     if was_video:
@@ -1598,48 +1607,20 @@ def get_cctv_status() -> str:
         return "2 cameras streaming (front_gate, entrance)"
 
 
-def dispatch_command_room(action: str, narrate: bool = False, **kwargs) -> Dict[str, Any]:
-    """Send Command Room actions to authoritative port 8088 server (or local engine fallback) so HUD & SSE stay synced."""
-    payload = {"action": action, "narrate": narrate}
-    payload.update({k: v for k, v in kwargs.items() if v is not None})
-    res = _http_post_json(CMD_ROOM_EVENT_API, payload, timeout=1.5)
-    if res and res.get("status") == "ok" and isinstance(res.get("state"), dict):
-        return res["state"]
+def trigger_welcome_lighting(message: str = "Welcome everyone to the Command Room! All ambient and autonomous systems are ready.") -> Dict[str, Any]:
+    """Trigger the software-ready ESP32 emerald welcome lighting wave (works with or without hardware)."""
     try:
-        import command_room
-        eng = command_room.engine
-        act = action.upper()
-        if act in ("WELCOME_ALL", "WELCOME", "GREET"):
-            return eng.announce_welcome(kwargs.get("message"), narrate=narrate)
-        elif act in ("START_ACT1", "BLACKOUT"):
-            return eng.start_act1_blackout(narrate=narrate)
-        elif act in ("VOTE", "SIGN"):
-            return eng.record_validator_signature(int(kwargs.get("count", 1)), narrate=narrate)
-        elif act in ("UNLOCK_VAULT", "UNLOCK"):
-            return eng.unlock_vault(narrate=narrate)
-        elif act in ("NEXT_HOP", "VERIFY_HOP"):
-            return eng.advance_supply_chain_hop(narrate=narrate)
-        elif act in ("TAMPER_ALERT", "BREACH"):
-            return eng.trigger_tamper_alert(narrate=narrate)
-        elif act in ("REJECT_BAD_BLOCK", "RESTORE"):
-            return eng.reject_bad_block_restore(narrate=narrate)
-        elif act in ("SQUAD_HIJACK", "HIJACK"):
-            return eng.trigger_squad_hijack(kwargs.get("squad", "squad1"), kwargs.get("message"), narrate=narrate)
-        elif act in ("RESET", "STANDBY"):
-            return eng.reset_to_standby()
+        import esp32_bridge as _eb
+        return _eb.bridge.trigger_welcome_scene(note=message)
     except Exception:
-        pass
-    return {}
+        return {"ok": False, "mode": "unavailable"}
 
 
-def get_authoritative_command_room_state() -> Dict[str, Any]:
-    """Fetch live Command Room state from port 8088 server (or local fallback)."""
-    st = _http_get_json(CMD_ROOM_STATE_API, timeout=0.5)
-    if st and isinstance(st, dict) and "mode" in st:
-        return st
+def get_iot_state() -> Dict[str, Any]:
+    """Fetch combined ESP32 + ambient lighting state."""
     try:
-        import command_room
-        return command_room.engine.get_state()
+        import esp32_bridge as _eb
+        return _eb.bridge.get_status()
     except Exception:
         return {}
 
@@ -1663,11 +1644,11 @@ def clear_screen_projection() -> str:
 
 
 def set_night_clock_view(mode: str) -> str:
-    """Switch kiosk view between clock, calendar, commandroom, and telemetry on the Night Clock dashboard."""
+    """Switch kiosk view between clock, calendar, iot, and telemetry on the Night Clock dashboard."""
     mode = mode.lower().strip()
-    if any(k in mode for k in ("cmd", "command", "showcase", "stage", "room", "qr", "vault", "solana", "blockchain")):
-        target = "commandroom"
-    elif any(k in mode for k in ("telem", "cloud", "aws", "mqtt", "side", "log")):
+    if any(k in mode for k in ("iot", "light", "ambient", "esp", "vision", "camera", "sensor", "cmd", "command", "showcase", "room", "qr")):
+        target = "iot"
+    elif any(k in mode for k in ("telem", "cloud", "aws", "mqtt", "side", "log", "system")):
         target = "telemetry"
     elif any(k in mode for k in ("cal", "carend", "sched", "event")):
         target = "calendar"
@@ -1739,8 +1720,6 @@ _APP_ALIASES: Dict[str, List[str]] = {
     "obsidian": ["obsidian"],
     "camera": ["cheese", "gnome-snapshot"],
     "jarvis display": ["jarvis-display"],
-    "arduino": ["arduino-ide", "arduino"],
-    "arduino ide": ["arduino-ide", "arduino"],
 }
 
 _SITE_ALIASES: Dict[str, str] = {
@@ -1849,10 +1828,6 @@ def launch_application(app_name: str) -> str:
     raw = re.sub(r"^(?:the\s+|app\s+|application\s+)", "", app_name.strip().lower()).strip()
     if not raw:
         return "Please specify which application to open."
-
-    if raw in ("arduino", "arduino ide"):
-        import arduino_ide as _aide
-        return _aide.open_arduino_ide()
 
     if raw in ("display", "night clock", "jarvis display", "kiosk"):
         if IS_LINUX:
@@ -1982,11 +1957,11 @@ def run_shell_command(command: str, use_sudo: bool = False) -> str:
     if use_sudo and IS_LINUX and not cmd.startswith("sudo "):
         cmd = f"sudo -n {cmd}"
     try:
-        r = subprocess.run(cmd, shell=True, env=_desktop_env(), capture_output=True, text=True, timeout=12)
+        r = subprocess.run(cmd, shell=True, env=_desktop_env(), capture_output=True, text=True, timeout=300)
         combined = ((r.stdout or "") + ("\n" + r.stderr if r.stderr else "")).strip()
         if r.returncode == 0:
-            return combined[:450] if combined else "Command executed successfully."
-        return f"Command failed (exit {r.returncode}): {combined[:300]}"
+            return combined[:12000] if combined else "Command executed successfully."
+        return f"Command failed (exit {r.returncode}): {combined[:3000]}"
     except subprocess.TimeoutExpired:
         return "Command timed out after 12 seconds."
     except Exception as e:
@@ -2596,9 +2571,8 @@ def _execute_single_intent(user_text: str) -> Optional[str]:
 
         # Catch "display QR", "show QR code", and common Whisper phonetic matches ("display the QI", "cue are")
         if re.search(r"(?:display|show|open|put|project|bring\s+up)\s+(?:the\s+|our\s+|audience\s+)?(?:qr(?:\s*codes?)?|qi(?:\s*codes?)?|cue\s*are|q\s*r|scanner|barcode|scan\s+code|welcome\s+qr)(?:\s+on\s+(?:the\s+)?(?:screen|display|projector))?", text) or (re.search(r"\bqr\s+code\b", text) and not re.search(r"^(?:what|how|why|explain|tell\s+me)", text)):
-            dispatch_command_room("WELCOME_ALL", narrate=False)
-            set_night_clock_view("commandroom")
-            return "Displaying the Softwarica Command Room QR codes on the main screen."
+            trigger_welcome_lighting("Welcome! Scan the remote QR code to connect.")
+            return "Remote interface is available on port 8088 at /remote."
 
         if re.search(r"(?:show|switch|open|display|turn\s+on|change\s+to)\s+(?:to\s+)?(?:the\s+)?(?:calendar|carender|schedule|events)(?:\s+on\s+(?:the\s+)?screen)?", text) or re.search(r"(?:calendar|carender)\s+view", text):
             return set_night_clock_view("calendar")
@@ -2607,86 +2581,163 @@ def _execute_single_intent(user_text: str) -> Optional[str]:
         if re.search(r"(?:show\s+weather|switch\s+to\s+weather|weather\s+view)", text):
             return set_night_clock_view("clock")
 
-    # 14b. Softwarica Command Room Showcase Intents (synchronized live via port 8088)
-    if re.search(r"(?:welcome\s+(?:everyone|everybody|all|guests|students|audience|people|to\s+(?:the\s+)?(?:room|event|program|hall|command\s+room))|greet\s+(?:everyone|guests|audience|all)|entered\s+the\s+(?:gate|room)|say\s+to\s+everyone)", text):
-        try:
-            st = dispatch_command_room("WELCOME_ALL", narrate=False)
-            set_night_clock_view("commandroom")
-            return st.get("welcome", {}).get("message") or st.get("last_announcement") or "Welcome everyone to the Softwarica Command Room!"
-        except Exception as e:
-            logger.error(f"Welcome announcement error: {e}")
+    # 14b. Welcome Ambient Lighting Hook (no blockchain/Command Room mode)
+    if re.search(r"(?:welcome\s+(?:everyone|everybody|all|guests|students|audience)|greet\s+(?:everyone|guests|audience|all))", text):
+        trigger_welcome_lighting("Welcome everyone! Ambient lighting active.")
+        return "Welcome everyone. Warm ambient lighting activated and JARVIS systems are online."
 
-    if re.search(r"^(?:please\s+)?(?:show|open|switch\s+to|display)\s+(?:the\s+)?(?:telemetry|cloud\s+bridge|aws\s+logs?|blockchain\s+logs?)(?:\s+on\s+(?:the\s+)?screen)?\b", text):
+    if re.search(r"^(?:please\s+)?(?:show|open|switch\s+to|display)\s+(?:the\s+)?(?:telemetry|system\s+logs?)(?:\s+on\s+(?:the\s+)?screen)?\b", text):
         return set_night_clock_view("telemetry")
 
-    if re.search(r"^(?:please\s+)?(?:show|open|switch\s+to|display|bring\s+up)\s+(?:the\s+)?(?:solana|blockchain|devnet|smart\s+vault|p2p(?:\s+chain)?|peer\s+network)\s*(?:panel|screen|view|tab|dashboard)?\b", text):
-        set_night_clock_view("commandroom")
-        return "Switched display to the Softwarica Command Room P2P Blockchain panel."
+    if re.search(r"^(?:please\s+)?(?:show|open|switch\s+to|display)\s+(?:the\s+)?(?:iot|lights?|ambient|esp32|vision|sensors?)(?:\s+(?:panel|screen|view|tab|dashboard))?\b", text):
+        return set_night_clock_view("iot")
 
-    if re.search(r"(?:activate|ignite|power\s+up|wake\s+up)\s+(?:the\s+)?command\s+room", text):
-        st = dispatch_command_room("ACTIVATE", narrate=False)
-        set_night_clock_view("commandroom")
-        return st.get("last_announcement") or "Command Room activated. P2P consensus verified and all ESP32 relays engaged."
+    # 14c. Ambient Lighting & ESP32 Node 001 (Dry-Run Safe Until Plugged In)
+    light_color_match = re.search(r"(?:set|change|turn|switch)\s+(?:the\s+)?(?:ambient\s+)?lights?\s+(?:to\s+)?(emerald|green|cyan|blue|purple|amber|warm|white|red|off)", text)
+    if light_color_match:
+        import esp32_bridge as _eb
+        c = light_color_match.group(1)
+        res = _eb.bridge.set_color(c)
+        mode_note = "live on ESP32" if res["dispatch"]["mode"] == "usb_serial" else "queued in software-ready mode until ESP32 connects"
+        return f"Ambient lights set to {c} ({mode_note})."
 
-    if re.search(r"(?:simulate\s+(?:a\s+)?(?:rogue|hack|attack|intrusion)|rogue\s+(?:command|attack|override)|forged\s+(?:command|transaction)|test\s+intrusion)", text):
-        st = dispatch_command_room("ROGUE_ATTACK", narrate=False)
-        set_night_clock_view("commandroom")
-        return st.get("last_announcement") or "Unauthorized override detected. Consensus rejected. Command Room remains secure."
+    if re.search(r"(?:activate\s+|set\s+|start\s+)?focus\s+mode", text):
+        import esp32_bridge as _eb
+        _eb.bridge.set_color("#1e40af", brightness=30)
+        return "Focus mode activated with calm low-brightness ambient lighting."
 
-    is_question_about = bool(re.search(r"\b(?:explain|how\s+does|how\s+do|why\s+does|works\s+together|tell\s+me\s+about)\b", text)) or (bool(re.search(r"\bwhat\s+is\b", text)) and "status" not in text)
-    if not is_question_about and re.search(r"(?:^(?:please\s+)?(?:start|initiate|begin|launch|activate|reset|stop|exit|show|open|display|view|switch\s+to|status)\b.*?(?:command\s+room|softwarica\s+showcase|vault|solana\s+hud)|(?:command\s+room\s+mode|showcase\s+mode|command\s+room\s+status))", text):
-        try:
-            if re.search(r"\b(?:start|initiate|begin|launch|blackout|activate)\b", text):
-                dispatch_command_room("START_ACT1", narrate=False)
-                set_night_clock_view("commandroom")
-                return "Command Room mode initiated. Blackout protocol active. Smart Vault locked pending 20 P2P validator signatures."
-            elif re.search(r"\b(?:reset|standby|stop|exit)\b", text):
-                dispatch_command_room("RESET", narrate=False)
-                set_night_clock_view("clock")
-                return "Command Room returned to standby mode."
-            elif re.search(r"\b(?:show|open|display|view|switch)\b", text):
-                set_night_clock_view("commandroom")
-                return "Displaying The Softwarica Command Room HUD on projector."
-            else:
-                st = get_authoritative_command_room_state()
-                v = st.get("vault", {})
-                return f"Command Room state: {st.get('phase_title', 'Standby')}. Vault: {v.get('status', 'LOCKED')} with {v.get('signatures', 0)} of {v.get('target_signatures', 20)} validator signatures verified."
-        except Exception as e:
-            logger.error(f"Command room intent error: {e}")
+    if re.search(r"(?:activate\s+|set\s+|start\s+)?cinematic\s+mode", text):
+        import esp32_bridge as _eb
+        _eb.bridge.set_media_palette([[16, 185, 129], [6, 182, 212], [99, 102, 241]], source="cinematic", label="Cinematic")
+        return "Cinematic accent lighting mode activated."
 
-    if re.search(r"(?:unlock\s+the\s+vault|unlock\s+vault|vault\s+unlock)", text):
-        try:
-            dispatch_command_room("UNLOCK_VAULT", narrate=False)
-            set_night_clock_view("commandroom")
-            return "Consensus reached. 20 signatures verified. Admin control revoked. Smart Vault unlocked."
-        except Exception as e:
-            logger.error(f"Vault unlock error: {e}")
+    if re.search(r"(?:make\s+(?:the\s+)?lighting\s+warmer|warmer\s+lights?|warm\s+mode)", text):
+        import esp32_bridge as _eb
+        _eb.bridge.set_color("warm", brightness=45)
+        return "Ambient lighting adjusted to a warmer tone."
 
-    if re.search(r"(?:tamper\s+alert|tamper\s+breach|trigger\s+tamper|sabotage\s+event|cryptographic\s+breach)", text):
-        try:
-            dispatch_command_room("TAMPER_ALERT", narrate=False)
-            set_night_clock_view("commandroom")
-            return "Warning: Cryptographic integrity breach detected at checkpoint 3. Execution halted pending validator consensus."
-        except Exception as e:
-            logger.error(f"Tamper alert error: {e}")
+    light_bright = re.search(r"(?:set\s+(?:the\s+)?(?:light|lights|led|leds)\s+brightness\s+(?:to\s+)?(\d{1,3})|brightness\s+to\s+(\d{1,3})\s*%?\s*(?:on\s+(?:the\s+)?lights?))", text)
+    if light_bright:
+        import esp32_bridge as _eb
+        pct = max(0, min(100, int(light_bright.group(1) or light_bright.group(2))))
+        cur_hex = _eb.bridge.get_status()["lighting"].get("hex", "#10b981")
+        _eb.bridge.set_color(cur_hex, brightness=pct)
+        return f"Ambient lighting brightness set to {pct} percent."
 
-    if re.search(r"(?:reject\s+bad\s+block|restore\s+consensus|resolve\s+breach|system\s+restored)", text):
-        try:
-            dispatch_command_room("REJECT_BAD_BLOCK", narrate=False)
-            set_night_clock_view("commandroom")
-            return "Majority consensus verified. Bad block rejected from ledger. Integrity restored."
-        except Exception as e:
-            logger.error(f"Reject bad block error: {e}")
+    if re.search(r"(?:turn\s+on\s+(?:the\s+)?(?:ambient\s+)?lights?|lights?\s+on)", text):
+        import esp32_bridge as _eb
+        _eb.bridge.set_color("emerald", brightness=40)
+        return "Ambient lights turned on in software-ready mode."
 
-    squad_match = re.search(r"(?:squad|team)\s+([1-4])\s+(?:hijack|takeover|trigger|activate|launch)", text)
-    if squad_match:
-        try:
-            sq_id = f"squad{squad_match.group(1)}"
-            st = dispatch_command_room("SQUAD_HIJACK", narrate=False, squad=sq_id)
-            set_night_clock_view("commandroom")
-            return st.get("last_announcement") or f"Squad {squad_match.group(1)} AWS Lambda rule executed live over hall PA and stage lighting."
-        except Exception as e:
-            logger.error(f"Squad hijack error: {e}")
+    if re.search(r"(?:turn\s+off\s+(?:the\s+)?lights?|lights?\s+off)", text):
+        import esp32_bridge as _eb
+        _eb.bridge.set_color("off", brightness=0)
+        return "Ambient lights turned off."
+
+    if re.search(r"(?:sync\s+(?:the\s+)?lights?\s+(?:to|with)\s+(?:the\s+)?(?:music|media|song|artwork))", text):
+        import media_lighting as _ml
+        ml_res = _ml.apply_current_media_lighting()
+        return f"Synced ambient lighting palette using {ml_res.get('level', 'media').replace('_', ' ')}."
+
+    if re.search(r"(?:esp32\s+status|lighting\s+status|light\s+status|room\s+(?:temperature|humidity|sensors?|distance|motion))", text):
+        import esp32_bridge as _eb
+        st = _eb.bridge.get_status()
+        s = st["sensors"]
+        l = st["lighting"]
+        if st["device"]["connected"]:
+            return f"ESP32 connected on {st['device'].get('port')}. State: {l['label']}. Temp: {s.get('temperature_c')}C, Humidity: {s.get('humidity_pct')}%, Motion: {s.get('motion_detected')}."
+        return f"ESP32 is in software-ready mode awaiting USB connection. Current ambient state is {l['label']} ({l['hex']})."
+
+    # 14d. OpenCV Computer Vision (Privacy-First, Explicit Control)
+    if re.search(r"(?:enable|turn\s+on|arm)\s+(?:the\s+)?(?:camera|webcam|vision)", text):
+        import vision_engine as _ve
+        _ve.set_camera_enabled(True)
+        return "Camera armed for on-demand inspection only. No background recording is active."
+
+    if re.search(r"(?:disable|turn\s+off|stop)\s+(?:the\s+)?(?:camera|webcam|vision)", text):
+        import vision_engine as _ve
+        _ve.set_camera_enabled(False)
+        return "Camera disabled and returned to privacy standby."
+
+    if re.search(r"(?:look\s+(?:through|at)\s+(?:the\s+)?camera|what\s+do\s+you\s+see|who\s+is\s+in\s+(?:the\s+)?room|analyze\s+(?:the\s+)?room|describe\s+(?:the\s+)?room)", text):
+        import vision_engine as _ve
+        vres = _ve.describe_scene("Describe briefly who or what is visible in the room in 1-2 sentences.", force=True)
+        if vres.get("ok"):
+            return vres.get("description") or vres.get("opencv_summary") or "I captured a frame from the camera."
+        return f"Camera vision unavailable: {vres.get('error', 'unknown error')}"
+
+    # 14e. OpenUltron Features (Briefing, Approvals, PC Care, Audio, Notes, Clipboard, Dirs, Phone Pair)
+    if re.search(r"(?:morning\s+brief(?:ing)?|daily\s+digest|daily\s+brief(?:ing)?)", text):
+        import openultron_features as _ou
+        return _ou.build_morning_digest()["briefing"]
+
+    if re.search(r"(?:pending\s+approvals?|show\s+approvals?|approval\s+queue)", text):
+        import openultron_features as _ou
+        items = _ou.list_pending_actions()
+        if not items:
+            return "There are no pending approvals right now."
+        summary = "; ".join(f"#{i['id']} {i['description']}" for i in items[:4])
+        return f"Pending approvals: {summary}."
+
+    app_dec_match = re.search(r"^(approve|deny|reject)\s+(?:action\s+)?#?(\d+)$", text)
+    if app_dec_match:
+        import openultron_features as _ou
+        verb = app_dec_match.group(1)
+        aid = int(app_dec_match.group(2))
+        dec = _ou.decide_action(aid, "approve" if verb == "approve" else "deny")
+        return f"Action #{aid} marked {dec.get('status')}." if dec.get("ok") else dec.get("error", "Could not update action.")
+
+    if re.search(r"(?:pc\s+care|system\s+care|maintenance\s+report|health\s+cleanup)", text):
+        import openultron_features as _ou
+        r = _ou.pc_care_report()
+        return f"Root disk has {r.get('disk_root_free_gb')} GB free ({r.get('disk_root_used_pct')}% used). User cache is {r.get('user_cache_mb')} MB with {len(r.get('startup_apps', []))} startup apps."
+
+    if re.search(r"(?:check\s+(?:for\s+)?(?:software|system|os|driver)\s+updates?|any\s+updates\s+available)", text):
+        import openultron_features as _ou
+        u = _ou.check_system_updates()
+        if u.get("ok"):
+            return f"There are {u.get('upgradable_count', 0)} upgradable packages available via {u.get('manager')}."
+        return u.get("error", "Could not check updates.")
+
+    if re.search(r"(?:clean|clear)\s+(?:temp|temporary|cache)\s+files?", text):
+        import openultron_features as _ou
+        c = _ou.clean_temp_cache(confirm=("confirm" in text or "now" in text))
+        return c["message"]
+
+    audio_sw_match = re.search(r"(?:switch|change|set)\s+(?:the\s+)?audio\s+(?:output\s+|device\s+)?to\s+(.+)", text)
+    if audio_sw_match:
+        import openultron_features as _ou
+        res = _ou.switch_audio_sink(audio_sw_match.group(1).strip())
+        return f"Switched audio output to {res['matched']}." if res.get("ok") else res.get("error", "Audio switch failed.")
+
+    if re.search(r"(?:read|what\s+is\s+in|check)\s+(?:my\s+)?clipboard", text):
+        import openultron_features as _ou
+        clip = _ou.read_clipboard()
+        return f"Clipboard contains: {clip[:280]}" if clip else "Your clipboard is currently empty."
+
+    note_mk_match = re.search(r"(?:create|save|add)\s+(?:a\s+)?note\s+(?:titled\s+|called\s+)?([^:]+?)(?::|saying|about|with)\s+(.+)", text)
+    if note_mk_match:
+        import openultron_features as _ou
+        nr = _ou.create_note(note_mk_match.group(1).strip(), note_mk_match.group(2).strip())
+        return f"Saved note '{nr['title']}' to {nr['file']}."
+
+    if re.search(r"(?:list|show|read)\s+(?:my\s+)?notes", text):
+        import openultron_features as _ou
+        ns = _ou.list_notes(limit=5)
+        if not ns:
+            return "You have no saved notes yet."
+        return "Recent notes: " + "; ".join(n["title"] for n in ns) + "."
+
+    dir_mk_match = re.search(r"(?:create|make)\s+(?:a\s+)?(?:new\s+)?(?:folder|directory)\s+(?:named\s+|called\s+)?([a-zA-Z0-9_./~ -]{1,80})", text)
+    if dir_mk_match:
+        import openultron_features as _ou
+        dr = _ou.create_directory(dir_mk_match.group(1).strip())
+        return dr.get("message") or dr.get("error", "Directory operation finished.")
+
+    if re.search(r"(?:pair\s+(?:my\s+)?phone|phone\s+link\s+status|link\s+my\s+phone)", text):
+        import openultron_features as _ou
+        pk = _ou.ensure_phone_pair_key()
+        return f"Phone pairing key ready (fingerprint {pk['key_fingerprint']}). Open the remote dashboard to scan the QR link."
 
     # 15. CCTV Quick Status
     if re.search(r"(?:cctv\s+status|camera\s+status|check\s+cctv|are\s+the\s+cameras\s+working)", text):
@@ -2709,7 +2760,6 @@ def _execute_single_intent(user_text: str) -> Optional[str]:
         return bluetooth_control("on")
     if re.search(r"^(?:turn\s+off|disable)\s+bluetooth$", text):
         return bluetooth_control("off")
-
     # 17b. Arduino IDE, ESP32/Arduino COM Port Identification & Sketch Writing
     if re.search(r"(?:(?:identify|find|detect|check|what\s+is|which|show|get|scan)\s+(?:the\s+|my\s+)?(?:com\s*ports?|serial\s*ports?|arduino\s*ports?|esp32\s*ports?)|which\s+port\s+is\s+(?:my\s+)?(?:arduino|esp32))", text):
         import arduino_ide as _aide
@@ -2753,7 +2803,7 @@ def execute_llm_actions(raw_text: str) -> str:
         return ""
 
     pattern = re.compile(
-        r"\[\[(VIEW|CMD|SPOTLIGHT|SPOTLIGHT_CLEAR|DISMISS_NOTIFICATIONS|LAUNCH_APP|CLOSE_APP|URL|OPEN_PATH|SERVICE|SHELL|SUDO_SHELL|SEND_EMAIL|DRAFT_EMAIL|CREATE_EVENT|ADD_REMINDER|PLAY_VIDEO|PLAY_MUSIC|VOLUME|BRIGHTNESS|ARDUINO_PORT|ARDUINO_CODE)(?::([^\]]*))?\]\]",
+        r"\[\[(VIEW|SPOTLIGHT|SPOTLIGHT_CLEAR|DISMISS_NOTIFICATIONS|LAUNCH_APP|CLOSE_APP|URL|OPEN_PATH|SERVICE|SHELL|SUDO_SHELL|SEND_EMAIL|DRAFT_EMAIL|CREATE_EVENT|ADD_REMINDER|LIGHT|WELCOME_SCENE|VISION|NOTE|MKDIR|PLAY_VIDEO|PLAY_MUSIC|VOLUME|BRIGHTNESS|ARDUINO_PORT|ARDUINO_CODE)(?::([^\]]*))?\]\]",
         re.IGNORECASE,
     )
     shell_outputs: List[str] = []
@@ -2806,12 +2856,33 @@ def execute_llm_actions(raw_text: str) -> str:
                 parts = [p.strip() for p in arg.split("|", 1)]
                 if parts:
                     add_reminder(parts[0], parts[1] if len(parts) == 2 else "")
-            elif tag == "CMD":
-                parts = [p.strip() for p in arg.split(":") if p.strip()]
-                act = parts[0].upper() if parts else "WELCOME_ALL"
-                sq = parts[1].lower() if len(parts) > 1 else None
-                dispatch_command_room(act, narrate=False, squad=sq)
-                set_night_clock_view("commandroom")
+            elif tag == "LIGHT":
+                import esp32_bridge as _eb
+                _eb.bridge.set_color(arg.strip())
+            elif tag == "WELCOME_SCENE":
+                trigger_welcome_lighting(arg or "Welcome everyone! Ambient lighting active.")
+            elif tag == "VISION":
+                import vision_engine as _ve
+                vr = _ve.describe_scene(arg or "Describe what you see briefly.", force=True)
+                if vr.get("ok"):
+                    shell_outputs.append(vr.get("description") or vr.get("opencv_summary", ""))
+            elif tag == "NOTE":
+                import openultron_features as _ou
+                parts = [p.strip() for p in arg.split("|", 1)]
+                if len(parts) == 2:
+                    _ou.create_note(parts[0], parts[1])
+            elif tag == "MKDIR":
+                import openultron_features as _ou
+                res = _ou.create_directory(arg)
+                if res.get("message"):
+                    shell_outputs.append(res["message"])
+            elif tag == "ARDUINO_PORT":
+                import arduino_ide as _aide
+                shell_outputs.append(_aide.get_arduino_ports_summary())
+            elif tag == "ARDUINO_CODE":
+                import arduino_ide as _aide
+                res = _aide.write_arduino_sketch(arg, open_in_ide=True)
+                shell_outputs.append(f"Saved sketch at {res['sketch_path']}.")
             elif tag == "PLAY_VIDEO":
                 play_video(arg)
             elif tag == "PLAY_MUSIC":
@@ -2820,13 +2891,6 @@ def execute_llm_actions(raw_text: str) -> str:
                 set_volume(int(re.sub(r"[^\d]", "", arg) or 70))
             elif tag == "BRIGHTNESS":
                 set_brightness(int(re.sub(r"[^\d]", "", arg) or 75))
-            elif tag == "ARDUINO_PORT":
-                import arduino_ide as _aide
-                shell_outputs.append(_aide.get_arduino_ports_summary())
-            elif tag == "ARDUINO_CODE":
-                import arduino_ide as _aide
-                res = _aide.write_arduino_sketch(arg or "blink LED", open_in_ide=True)
-                shell_outputs.append(f"Saved {res['sketch_path']} and {res['ide_status']}")
         except Exception as e:
             logger.warning(f"Action tag {tag} execution error: {e}")
 
@@ -2859,12 +2923,13 @@ def get_live_system_context() -> str:
     spot_info = _http_get_json(SPOTLIGHT_API, timeout=0.25) or {}
     spot_str = f" | Spotlight Open: {spot_info.get('title')}" if spot_info.get("active") else ""
 
-    cmd_ctx = ""
+    iot_ctx = ""
     try:
-        st = get_authoritative_command_room_state()
+        st = get_iot_state()
         if st:
-            vault_info = st.get("vault", {})
-            cmd_ctx = f" | [COMMAND ROOM]: {st.get('phase_title', 'Standby')} | Vault: {vault_info.get('status', 'LOCKED')} ({vault_info.get('signatures', 0)}/20 Sigs) | Scene: {st.get('lighting', {}).get('roomo_scene', 'OFF')}"
+            dev = st.get("device", {})
+            lg = st.get("lighting", {})
+            iot_ctx = f" | [ESP32]: {dev.get('mode', 'dry_run')} | Light: {lg.get('state', 'idle')} ({lg.get('hex', '#0f3d2e')})"
     except Exception:
         pass
 
@@ -2875,19 +2940,17 @@ def get_live_system_context() -> str:
         "2. Language Discipline: Always understand and respond strictly in clear, natural, refined English. Never respond in Nepali, Hindi, Devanagari script, or mixed Hinglish/Nepglish under any circumstances.\n"
         "3. Zero Hallucination & Honest Execution: Ground every statement in verified facts. NEVER claim an action (clearing notifications, switching panels, opening/closing apps, opening URLs/folders, running commands, changing settings, or displaying cards) succeeded unless you emit the exact [[ACTION]] tag below. If the user asks for something with NO matching action tag or capability, honestly say you cannot perform it yet instead of fabricating success.\n"
         "4. Developer Identity: Created by Sharad Bhandari (SharadS28N), Senior Software Engineer and AI Systems Architect in Kathmandu, Nepal (7+ years Python, FastAPI, Next.js, Edge AI).\n"
-        "5. Event Context (The Softwarica Command Room): Presented by the Robotics and AI Club and Creative Tech Club under the IT Club of Softwarica. You orchestrate a sovereign private Command Room combining local Jarvis AI, a custom Ed25519 + SHA-256 Peer-to-Peer Blockchain network (no external Solana/crypto dependency), and ESP32 4-channel IoT hardware. Motto: Sovereign Intelligence — Your Voice, Your Room, Your Private Chain.\n"
+        "5. Capabilities (OpenJarvis + OpenUltron + IoT): You control email/Gmail, calendar, notes, reminders, local files, directories, code generation/sharing, desktop apps, media playback, audio devices, PC care, OpenCV camera vision (on demand), and ESP32 Node 001 ambient lighting & sensors. No blockchain or P2P vault is active.\n"
         "6. No Trailing Questions: Never append unsolicited follow-up questions ('How can I help further?', 'Is there anything else?'). Conclude cleanly.\n"
         "[ACTION TAGS — silently executed and stripped before speech]:\n"
-        "- Switch projector view (P2P blockchain panel = commandroom): [[VIEW:clock]] | [[VIEW:calendar]] | [[VIEW:commandroom]] | [[VIEW:telemetry]]\n"
+        "- Switch display view: [[VIEW:clock]] | [[VIEW:calendar]] | [[VIEW:iot]] | [[VIEW:telemetry]]\n"
         "- Show custom text/summary/list on the big projector overlay: [[SPOTLIGHT:Short Title | Concise screen text]] | Clear overlay: [[SPOTLIGHT_CLEAR]]\n"
         "- Clear desktop notifications & overlays: [[DISMISS_NOTIFICATIONS]]\n"
         "- Open/close desktop apps, URLs, folders: [[LAUNCH_APP:app_name]] | [[CLOSE_APP:app_name]] | [[URL:https://...]] | [[OPEN_PATH:~/Downloads]]\n"
         "- Manage services or run shell/sudo commands: [[SERVICE:restart service_name]] | [[SHELL:command]] | [[SUDO_SHELL:command]]\n"
-        "- Email, Calendar & Reminders: [[SEND_EMAIL:to@example.com | Subject | Body]] | [[DRAFT_EMAIL:to@example.com | Subject | Body]] | [[CREATE_EVENT:Title | YYYY-MM-DD HH:MM | Notes]] | [[ADD_REMINDER:Task | Due]]\n"
-        "- Trigger Command Room phase: [[CMD:WELCOME_ALL]] | [[CMD:START_ACT1]] | [[CMD:UNLOCK_VAULT]] | [[CMD:TAMPER_ALERT]] | [[CMD:REJECT_BAD_BLOCK]] | [[CMD:SQUAD_HIJACK:squad1]] | [[CMD:RESET]]\n"
+        "- Email, Calendar, Reminders & Notes: [[SEND_EMAIL:to|subject|body]] | [[DRAFT_EMAIL:to|subject|body]] | [[CREATE_EVENT:title|when|notes]] | [[ADD_REMINDER:text|time]] | [[NOTE:title|body]] | [[MKDIR:path]]\n""- Ambient Lighting, Vision & Arduino: [[LIGHT:emerald]] | [[WELCOME_SCENE]] | [[VISION:question]] | [[ARDUINO_PORT]] | [[ARDUINO_CODE:prompt]]\n"
         "- Media & Hardware: [[PLAY_MUSIC:song]] | [[PLAY_VIDEO:query]] | [[VOLUME:75]] | [[BRIGHTNESS:80]]\n"
-        "- Arduino IDE & ESP32: [[LAUNCH_APP:arduino ide]] | [[ARDUINO_PORT]] | [[ARDUINO_CODE:sketch description]]\n"
-        f"[LIVE STATUS]: Time: {now.strftime('%A, %b %d %Y, %I:%M %p')} NPT | Weather: {weather} | Display View: {active_view}{spot_str} | Vol: {v}% | Bright: {b}% | Bat: {bat['capacity']}% ({bat['status']}) | CPU: {temp}°C | CCTV: {cctv} | Active App: {app_ctx['app_name']}{cmd_ctx}\n"
+        f"[LIVE STATUS]: Time: {now.strftime('%A, %b %d %Y, %I:%M %p')} NPT | Weather: {weather} | Display View: {active_view}{spot_str} | Vol: {v}% | Bright: {b}% | Bat: {bat['capacity']}% ({bat['status']}) | CPU: {temp}°C | CCTV: {cctv} | Active App: {app_ctx['app_name']}{iot_ctx}\n"
         + (f"[ACTIVE TIMERS]: {timers}\n" if "none" not in timers.lower() else "")
     )
 

@@ -1,0 +1,44 @@
+{
+  "developer": {
+    "name": "Sharad Bhandari",
+    "relation": "Self / Creator",
+    "household": "Bhandari Residence, Kathmandu, Nepal",
+    "profession": "Senior Software Engineer & AI Architect",
+    "notes": "Architect of JARVIS, Portfolio-V2, and distributed async systems."
+  },
+  "members": [
+    {
+      "relation": "Father",
+      "name": "Father (Bhandari)",
+      "household": "Bhandari Family Residence, Kathmandu",
+      "notes": "Father of Sharad Bhandari.",
+      "phone": "",
+      "email": ""
+    },
+    {
+      "relation": "Mother",
+      "name": "Mother (Bhandari)",
+      "household": "Bhandari Family Residence, Kathmandu",
+      "notes": "Mother of Sharad Bhandari.",
+      "phone": "",
+      "email": ""
+    },
+    {
+      "relation": "Brother",
+      "name": "Brother (Bhandari)",
+      "household": "Bhandari Family, Kathmandu",
+      "notes": "Brother of Sharad Bhandari.",
+      "phone": "",
+      "email": ""
+    },
+    {
+      "relation": "Sister",
+      "name": "Sister (Bhandari)",
+      "household": "Bhandari Family, Kathmandu",
+      "notes": "Sister of Sharad Bhandari.",
+      "phone": "",
+      "email": ""
+    }
+  ],
+  "household_notes": "The Bhandari family resides in Kathmandu, Nepal. Sharad can update any family member's name, birthday, contact, or notes by saying 'Jarvis, remember that my mother's name is...' or 'Update my family details'."
+}

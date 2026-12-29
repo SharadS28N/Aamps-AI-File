@@ -1,0 +1,14 @@
+[Unit]
+Description=JARVIS ESP32 Node 001 USB-Serial Bridge (Dry-Run Safe)
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory=/srv/company-storage/openjarvis/src/scripts
+ExecStart=/srv/company-storage/openjarvis/src/.venv/bin/python /srv/company-storage/openjarvis/src/scripts/esp32_bridge.py
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target

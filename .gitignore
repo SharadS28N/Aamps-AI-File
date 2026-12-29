@@ -1,40 +1,90 @@
-# Secrets & API Keys (NEVER commit)
+==========================================
+SECRETS & API KEYS — NEVER COMMIT
+==========================================
+Environment variables
+
+.env .env.* !.env.example !.env.template
+
+API keys and credentials
+
+api-key api_key apikey api-keys api_keys secret secrets credential credentials token password passwd
+
+Known API key files
+
+gemini-api.txt openrouter-api.txt groq-api.txt
+
+Private login/session context
+
+LOGIN-CONTEXT.md ANTIGRAVITY-CONTEXT.md context.md where-we-left.txt
+
+Application configuration containing secrets
+
+.mcp.json email.json config/email.json portable/config.json
+
+Certificates and private keys
+
+*.pem *.key *.p12 *.pfx *.crt *.cer *.jks *.keystore
+
+SSH keys
+
+id_rsa id_ed25519 id_ecdsa id_dsa known_hosts
+
+==========================================
+PRIVATE SESSION DATA & DIAGNOSTICS
+==========================================
+
+screen.png diagnostics/ data/ clock-dashboard/backups/
+
+*.bak .before- .broken- *.log
+
+==========================================
+PYTHON / RUNTIME CACHES
+==========================================
+
+.venv/ venv/ env/ pycache/ *.py[cod] .pytest_cache/ .mypy_cache/ .ruff_cache/
+
+tts_cache/ *.db *.sqlite *.sqlite3
+
+==========================================
+LOCAL APPLICATION DATA
+==========================================
+
+timers.json reminders.json todos.json family.json
+
+==========================================
+OS / IDE
+==========================================
+
+.DS_Store Thumbs.db .idea/ .vscode/
+# API credentials - never commit
 gemini-api.txt
 openrouter-api.txt
-LOGIN-CONTEXT.md
+groq-api.txt
 .env
 .env.*
 !.env.example
+
+# Private configuration
 .mcp.json
-*.pem
-*.key
-*.crt
+LOGIN-CONTEXT.md
+ANTIGRAVITY-CONTEXT.md
+context.md
+where-we-left.txt
 email.json
 config/email.json
 portable/config.json
 
-# Private session/local context & diagnostics
-ANTIGRAVITY-CONTEXT.md
-context.md
-where-we-left.txt
-screen.png
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+
+# Diagnostics and local data
 diagnostics/
 data/
 clock-dashboard/backups/
+*.log
 *.bak
 *.before-*
-*.broken-*
-*.log
-
-# Python / Runtime caches
-.venv/
-venv/
-__pycache__/
-*.py[cod]
-tts_cache/
-*.db
-*.sqlite
-timers.json
-reminders.json
-todos.json
-family.json

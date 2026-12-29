@@ -58,6 +58,12 @@ if SCRIPTS_DIR not in sys.path:
 if "/srv/company-storage/openjarvis/src/scripts" not in sys.path and os.path.exists("/srv/company-storage/openjarvis/src/scripts"):
     sys.path.insert(0, "/srv/company-storage/openjarvis/src/scripts")
 
+try:
+    from env_config import load_repository_env
+    load_repository_env()
+except Exception:
+    pass
+
 from hardware_control import (
     execute_quick_intent,
     execute_llm_actions,
@@ -193,7 +199,32 @@ def resolve_wake_model() -> str:
 OPENROUTER_DIRECT_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_API_KEY = OPENROUTER_KEY
 OPENJARVIS_URL = "http://127.0.0.1:8000/v1/chat/completions"
+
+def _load_server_env():
+    for candidate in (
+        os.path.expanduser("~/.config/openjarvis/server.env"),
+        os.path.join(os.path.dirname(SCRIPTS_DIR), ".env"),
+    ):
+        if os.path.exists(candidate):
+            try:
+                with open(candidate, "r", encoding="utf-8") as fh:
+                    for raw in fh:
+                        ln = raw.strip()
+                        if not ln or ln.startswith("#") or "=" not in ln:
+                            continue
+                        k, v = ln.split("=", 1)
+                        k, v = k.strip(), v.strip().strip('"').strip("'")
+                        if k and v:
+                            os.environ.setdefault(k, v)
+            except Exception:
+                pass
+_load_server_env()
+
 OPENJARVIS_API_KEY = os.environ.get("OPENJARVIS_API_KEY", "").strip()
+GROQ_DIRECT_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
+GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
+GROQ_FALLBACK_MODEL = os.environ.get("GROQ_FALLBACK_MODEL", "qwen/qwen3.8-27b")
 
 PRIMARY_MODEL = "gemini-3.5-flash"                 # Tier 1: Direct Google Gemini API (<1.4s latency)
 SECONDARY_MODEL = "meta-llama/llama-3.1-8b-instruct" # Tier 2: OpenRouter fast fallback
@@ -268,16 +299,12 @@ def prewarm_tts_cache():
     """Silently cache standard rapid stage & hardware voice replies for <15ms zero-latency playback."""
     common_phrases = [
         "Jarvis is online and ready.",
-        "Displaying the Softwarica Command Room QR codes on the main screen.",
-        "Displaying The Softwarica Command Room HUD on projector.",
-        "Switching display to commandroom view.",
         "Switching display to telemetry view.",
+        "Switching display to iot view.",
+        "Welcome everyone. Ambient lighting and JARVIS systems are online.",
         "Switching display to clock view.",
         "Switching display to calendar view.",
         "Cleared screen overlay.",
-        "Consensus reached. 20 signatures verified. Admin control revoked. Smart Vault unlocked.",
-        "Majority consensus verified. Bad block rejected from ledger. Integrity restored.",
-        "Command Room returned to standby mode.",
         "Resuming music playback.",
         "Media paused.",
         "Music playback stopped.",
@@ -484,6 +511,35 @@ def query_openrouter_direct(model_name: str, messages: list, max_tokens: int = 1
         raise ValueError(f"OpenRouter empty/malformed response: {data}")
 
 
+
+def query_groq_direct(messages: list, model_name: str = GROQ_MODEL, max_tokens: int = 240, timeout: float = 5.0) -> str:
+    """Query Groq OpenAI-compatible API for ultra-low-latency reasoning fallback."""
+    api_key = GROQ_API_KEY or os.environ.get("GROQ_API_KEY", "").strip()
+    if not api_key:
+        raise ValueError("Missing GROQ_API_KEY")
+    payload = json.dumps({
+        "model": model_name,
+        "messages": messages,
+        "max_tokens": max_tokens,
+        "temperature": 0.4,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        GROQ_DIRECT_URL,
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": "JARVIS-Voice/2.0",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+        content = (data["choices"][0]["message"].get("content") or "").strip()
+        if content:
+            return content
+        raise ValueError("Groq returned empty content")
+
 def query_openjarvis_model(model_name, messages, timeout=20):
     """Query OpenJarvis OpenAI-compatible endpoint."""
     if not OPENJARVIS_API_KEY:
@@ -539,7 +595,7 @@ def ask_jarvis(user_prompt):
     """Execute query with stateful multi-turn memory, hardware actions, and automatic failover."""
     global dialogue_turns
 
-    # 1. Fast-path hardware/display/Command Room intents (<5ms response)
+    # 1. Fast-path hardware/display/IoT/Vision/OpenUltron intents (<5ms response)
     quick_answer = execute_quick_intent(user_prompt)
     if quick_answer:
         if quick_answer == "__JARVIS_SLEEP__":
@@ -551,6 +607,7 @@ def ask_jarvis(user_prompt):
             sync_to_openjarvis_session(user_prompt, msg)
             return msg
 
+        notify_assistant_state("executing", query=user_prompt, text="Executing command...", model="FAST-PATH", source="voice")
         log.info("Fast-path intent executed: %s", quick_answer)
         record_dialogue_turn(dialogue_turns, user_prompt, quick_answer, max_pairs=MAX_DIALOGUE_PAIRS)
         notify_assistant_state("speaking", query=user_prompt, text=quick_answer, model="FAST-PATH HARDWARE", source="voice")
@@ -579,7 +636,18 @@ def ask_jarvis(user_prompt):
     except Exception as e:
         log.warning("Tier 1 Direct Gemini failed in %.2fs: %s. Escalating to Tier 2...", time.time() - t0, e)
 
-    # Tier 2: Meta Llama 3.1 8B Instruct Cloud (Direct OpenRouter, ~0.3s response)
+    # Tier 2: Groq Cloud (ultra-fast free-tier inference)
+    t0 = time.time()
+    try:
+        log.info("Tier 2: Querying Groq Cloud (%s)...", GROQ_MODEL)
+        ans = query_groq_direct(messages, max_tokens=240, timeout=5.0)
+        if ans:
+            log.info("Tier 2 SUCCESS (GROQ %s) in %.2fs", GROQ_MODEL, time.time() - t0)
+            return _finalize(ans, f"GROQ {GROQ_MODEL.split('-')[0].upper()}")
+    except Exception as e:
+        log.warning("Tier 2 Groq failed in %.2fs: %s. Escalating to OpenRouter...", time.time() - t0, e)
+
+    # Tier 3: Meta Llama 3.1 8B Instruct Cloud (Direct OpenRouter, ~0.3s response)
     t0 = time.time()
     try:
         log.info("Tier 2: Querying OpenRouter Cloud (%s)...", SECONDARY_MODEL)
@@ -609,6 +677,7 @@ def ask_jarvis(user_prompt):
             return _finalize(ans, "QWEN 0.5B LOCAL")
     except Exception as e:
         log.error("All inference tiers failed: %s", e)
+        notify_assistant_state("error", query=user_prompt, text="Model connection error", model="JARVIS SYSTEM", source="voice")
 
     fallback_msg = "I'm having trouble connecting to my reasoning models right now, but your hardware server is running normally."
     notify_assistant_state("speaking", query=user_prompt, text=fallback_msg, model="JARVIS SYSTEM", source="voice")
@@ -638,8 +707,8 @@ def apply_cnc_filter(audio_int16: np.ndarray, noise_floor: float = 180.0) -> np.
     hp[1:] = x[1:] - 0.96 * x[:-1]
     # Adaptive soft noise gate: attenuate background murmur below 1.25x ambient floor
     chunk_rms = float(np.sqrt(np.mean(hp * hp)))
-    if chunk_rms < max(160.0, noise_floor * 1.25):
-        hp *= 0.25
+    if chunk_rms < max(80.0, noise_floor * 0.35):
+        hp *= 0.65
     return np.clip(hp, -32768.0, 32767.0).astype(np.int16)
 
 
@@ -661,9 +730,12 @@ def record_smart_command(stream, vad=None, pre_roll=None, max_seconds=COMMAND_MA
     speech_start_time = None
     silence_start = None
     start_time = time.time()
+    max_raw_rms = 0.0
+    max_filtered_rms = 0.0
+    max_vad_prob = 0.0
 
-    INITIAL_WAIT_TIMEOUT = 4.2
-    VAD_VOICE_THRESHOLD = 0.42
+    INITIAL_WAIT_TIMEOUT = 8.0
+    VAD_VOICE_THRESHOLD = 0.25
 
     if vad is not None:
         try:
@@ -673,14 +745,25 @@ def record_smart_command(stream, vad=None, pre_roll=None, max_seconds=COMMAND_MA
 
     while time.time() - start_time < max_seconds:
         raw_chunk = read_audio(stream)
+        raw_rms = float(np.sqrt(np.mean(raw_chunk.astype(np.float64) ** 2)))
         chunk = apply_cnc_filter(raw_chunk, _AMBIENT_NOISE_RMS)
         idx = len(frames)
         frames.append(chunk)
 
         chunk_rms = float(np.sqrt(np.mean(chunk.astype(np.float64) ** 2)))
+        max_raw_rms = max(max_raw_rms, raw_rms)
+        max_filtered_rms = max(max_filtered_rms, chunk_rms)
         if vad is not None:
             voice_prob = vad.predict(chunk)
-            is_voice = (voice_prob >= VAD_VOICE_THRESHOLD) and (chunk_rms > max(180.0, _AMBIENT_NOISE_RMS * 1.15))
+            max_vad_prob = max(max_vad_prob, float(voice_prob))
+
+            if idx % 10 == 0:
+                log.info(
+                    "MIC TEST: raw_RMS=%.1f filtered_RMS=%.1f VAD=%.3f",
+                    raw_rms, chunk_rms, voice_prob
+                )
+
+            is_voice = (voice_prob >= VAD_VOICE_THRESHOLD) and (chunk_rms > max(100.0, _AMBIENT_NOISE_RMS * 0.65))
         else:
             is_voice = chunk_rms > max(ENERGY_THRESHOLD, _AMBIENT_NOISE_RMS * 2.0)
 
@@ -695,13 +778,17 @@ def record_smart_command(stream, vad=None, pre_roll=None, max_seconds=COMMAND_MA
         else:
             if not has_spoken:
                 if time.time() - start_time >= INITIAL_WAIT_TIMEOUT:
+                    log.warning(
+                        "NO SPEECH: max_raw_RMS=%.1f max_filtered_RMS=%.1f max_VAD=%.3f",
+                        max_raw_rms, max_filtered_rms, max_vad_prob
+                    )
                     log.info("No speech detected within %.1fs of wake chime.", INITIAL_WAIT_TIMEOUT)
                     return None
             else:
                 if silence_start is None:
                     silence_start = time.time()
                 spoken_dur = time.time() - speech_start_time
-                pause_limit = 0.75 if spoken_dur < 2.2 else 1.15
+                pause_limit = 1.0 if spoken_dur < 2.2 else 1.5
                 if time.time() - silence_start >= pause_limit:
                     log.info("Speech finished (adaptive pause %.2fs). Captured %.2fs.", pause_limit, spoken_dur)
                     break
@@ -732,8 +819,8 @@ def transcribe(stt_model, audio_data):
             temperature=0.0,
             without_timestamps=True,
             language="en",
-            initial_prompt="Hey Jarvis, Sharad Bhandari, Softwarica Command Room, activate command room, display QR code, check gmail, read news, open YouTube, telemetry, clock, calendar.",
-            hotwords="Jarvis Sharad Bhandari Gmail YouTube News QR Softwarica Command Room P2P Blockchain Validator IoT ESP32 Telemetry Vault Clock Calendar",
+            initial_prompt="Hey Jarvis, welcome everyone, Sharad Bhandari, check gmail, send email, morning briefing, look at the camera, set lights to blue, set lights to purple, focus mode, cinematic mode, ESP32 status, create note, clock, calendar.",
+            hotwords="Jarvis Sharad Bhandari Gmail Email Calendar Briefing Camera OpenCV Vision Lights Ambient Emerald ESP32 Sensors DHT11 PIR Ultrasonic Notes Clipboard Audio Telemetry Clock",
             condition_on_previous_text=False,
             vad_filter=False
         )
@@ -744,7 +831,7 @@ def transcribe(stt_model, audio_data):
 
     if segments_list:
         avg_no_speech = sum(getattr(s, "no_speech_prob", 0.0) for s in segments_list) / len(segments_list)
-        if avg_no_speech > 0.65:
+        if avg_no_speech > 0.90:
             log.info("Rejected audio segment with high no_speech_prob: %.2f", avg_no_speech)
             return "", "en"
 
@@ -780,7 +867,7 @@ def handle_user_interaction(stream, stt, initial_audio, wake, vad=None, was_musi
 
     # Hallucination, empty text, and non-alphanumeric noise filter
     cleaned_alpha = re.sub(r"[^\w\s]", "", prompt).strip()
-    if not prompt or prompt.lower() in HALLUCINATIONS or len(prompt) < 3 or len(cleaned_alpha) < 2:
+    if not prompt or (prompt.lower() in HALLUCINATIONS and prompt.lower() not in {"hello", "hi"}) or len(prompt) < 3 or len(cleaned_alpha) < 2:
         log.info("Ignoring empty/hallucinated transcription: %r", raw_prompt)
         notify_assistant_state("idle", source="voice")
         # If music was paused for wake word but nothing valid was spoken, resume music
@@ -833,6 +920,7 @@ def handle_user_interaction(stream, stt, initial_audio, wake, vad=None, was_musi
         log.info("Non-media query completed. Resuming background media playback...")
         time.sleep(0.3)
         resume_music()
+        notify_assistant_state("media", source="voice")
     else:
         was_music_playing = False
 
@@ -840,9 +928,9 @@ def handle_user_interaction(stream, stt, initial_audio, wake, vad=None, was_musi
     flush_audio_stream(stream)
     wake.reset()
 
-    # Clean finish: gentle done chime, reset state to idle
+    # Clean finish: gentle done chime, return to media or idle ambient state
     play_chime("done")
-    notify_assistant_state("idle", source="voice")
+    notify_assistant_state("media" if (was_music_playing and not is_media_cmd) else "idle", source="voice")
     return "idle"
 
 
@@ -896,6 +984,8 @@ def timer_alarm_monitor_worker():
 # ==================================================
 
 def main():
+    global _AMBIENT_NOISE_RMS
+
     log.info("Initializing Jarvis Always-On Voice Assistant...")
 
     if not os.path.exists(MODEL_JARVIS):
@@ -952,7 +1042,7 @@ def main():
         blocksize=CHUNK
     ) as stream:
         log.info("========================================")
-        log.info("JARVIS IS ONLINE (Siri Ultra Architecture)")
+        log.info("JARVIS IS ONLINE (OpenJarvis + OpenUltron + IoT Ready)")
         log.info("Wake word: HEY JARVIS (Calibrated Threshold: %.2f)", WAKE_THRESHOLD)
         log.info("Audio Feedback: Earcon Chimes Active (listen/ack/done/alarm)")
         log.info("Microphone: device %s (VAD Threshold: %.1f)", mic_dev, ENERGY_THRESHOLD)
@@ -960,8 +1050,9 @@ def main():
         log.info("Vision Engine: Google Gemini Flash & Moondream (Ollama)")
         log.info("Session Sync: OpenJarvis SessionStore & Night Clock HUD Active")
         log.info("Tier 1: Google Gemini (%s)", PRIMARY_MODEL)
-        log.info("Tier 2: OpenRouter Cloud (%s)", SECONDARY_MODEL)
-        log.info("Tier 3: Local Offline Ollama (%s)", LOCAL_MODEL_PRIMARY)
+        log.info("Tier 2: Groq Cloud (%s, configured=%s)", GROQ_MODEL, bool(GROQ_API_KEY))
+        log.info("Tier 3: OpenRouter Cloud (%s)", SECONDARY_MODEL)
+        log.info("Tier 4: Local Offline Ollama (%s)", LOCAL_MODEL_PRIMARY)
         log.info("Voice: Microsoft %s", VOICE)
         log.info("========================================")
 
@@ -1046,6 +1137,7 @@ def main():
                 consecutive_wake_hits = 0
 
                 log.info("HEY JARVIS DETECTED (confidence: %.3f, music_active: %s)", jarvis_score, music_active)
+                notify_assistant_state("wake", text="Wake word detected", source="voice")
 
                 # CRITICAL: IMMEDIATELY PAUSE/STOP MUSIC ON WAKE WORD!
                 # Stops speakers instantly so the microphone records clean user speech without music interference
