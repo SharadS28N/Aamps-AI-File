@@ -88,3 +88,29 @@ clock-dashboard/backups/
 *.log
 *.bak
 *.before-*
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Private family data
+family.json
+scripts/family.json
+
+# Screenshots
+screen.png
+
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Private family data
+family.json
+scripts/family.json
+
+# Screenshots
+screen.png
+
