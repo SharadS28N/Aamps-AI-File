@@ -480,6 +480,128 @@ TOOLS = [
         }
     },
     {
+        "name": "vision_guard_status",
+        "description": "Get JARVIS OpenCV Vision Guard status (mode, motion %, owner match, phone camera URL).",
+        "inputSchema": {"type": "object", "properties": {}, "required": []}
+    },
+    {
+        "name": "vision_guard_toggle",
+        "description": "Turn JARVIS Vision Guard ON or OFF (true shutdown when off) and optionally set phone camera URL.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "enabled": {"type": "boolean"},
+                "source_type": {"type": "string", "description": "phone_url or laptop"},
+                "source_url": {"type": "string", "description": "e.g. http://100.104.106.101:8080/shot.jpg"},
+                "speak_alerts": {"type": "boolean"},
+                "sensitivity": {"type": "string", "description": "low, medium, or high"}
+            },
+            "required": ["enabled"]
+        }
+    },
+    {
+        "name": "vision_guard_check",
+        "description": "Capture and analyze one frame now with OpenCV + local moondream for person/object/motion detection.",
+        "inputSchema": {"type": "object", "properties": {}, "required": []}
+    },
+    {
+        "name": "vision_ask_question",
+        "description": "Use JARVIS Live Eyes (phone camera with laptop webcam fallback) to answer any real-time visual question (number of people, objects visible, closest object, what you are holding).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "question": {"type": "string"},
+                "speak": {"type": "boolean"}
+            },
+            "required": ["question"]
+        }
+    },
+    {
+        "name": "vision_guard_enroll_owner",
+        "description": "Enroll the current camera view locally as the recognized owner reference.",
+        "inputSchema": {"type": "object", "properties": {}, "required": []}
+    },
+    {
+        "name": "pilot_describe_screen",
+        "description": "Capture current desktop screen locally and describe what is visible (privacy-first, local Ollama moondream).",
+        "inputSchema": {"type": "object", "properties": {"question": {"type": "string"}}, "required": []}
+    },
+    {
+        "name": "pilot_run_task",
+        "description": "Run a safe Pilot Mode desktop automation sequence (refuses banking/password targets; stoppable anytime).",
+        "inputSchema": {"type": "object", "properties": {"task": {"type": "string"}}, "required": ["task"]}
+    },
+    {
+        "name": "pilot_stop",
+        "description": "Immediately halt Pilot Mode execution.",
+        "inputSchema": {"type": "object", "properties": {}, "required": []}
+    },
+    {
+        "name": "routine_create",
+        "description": "Create a custom offline voice routine mapping a trigger phrase to sequential actions.",
+        "inputSchema": {"type": "object", "properties": {"trigger": {"type": "string"}, "actions": {"type": "string"}}, "required": ["trigger", "actions"]}
+    },
+    {
+        "name": "routine_list",
+        "description": "List all saved custom voice routines.",
+        "inputSchema": {"type": "object", "properties": {}, "required": []}
+    },
+    {
+        "name": "routine_run",
+        "description": "Execute a saved custom voice routine by trigger phrase.",
+        "inputSchema": {"type": "object", "properties": {"trigger": {"type": "string"}}, "required": ["trigger"]}
+    },
+    {
+        "name": "routine_delete",
+        "description": "Delete a saved custom voice routine by trigger phrase.",
+        "inputSchema": {"type": "object", "properties": {"trigger": {"type": "string"}}, "required": ["trigger"]}
+    },
+    {
+        "name": "calendar_list_events",
+        "description": "List scheduled events from local JARVIS calendar.",
+        "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer"}}, "required": []}
+    },
+    {
+        "name": "calendar_create_event",
+        "description": "Create a new event/meeting in the local JARVIS calendar.",
+        "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}, "when": {"type": "string"}, "notes": {"type": "string"}}, "required": ["title", "when"]}
+    },
+    {
+        "name": "calendar_update_event",
+        "description": "Update an existing calendar event by ID.",
+        "inputSchema": {"type": "object", "properties": {"event_id": {"type": "integer"}, "title": {"type": "string"}, "start_time": {"type": "string"}, "notes": {"type": "string"}}, "required": ["event_id"]}
+    },
+    {
+        "name": "calendar_delete_event",
+        "description": "Delete a calendar event by ID.",
+        "inputSchema": {"type": "object", "properties": {"event_id": {"type": "integer"}}, "required": ["event_id"]}
+    },
+    {
+        "name": "morning_brief",
+        "description": "Generate an offline-grounded morning briefing (date, weather, schedule, reminders, headlines).",
+        "inputSchema": {"type": "object", "properties": {}, "required": []}
+    },
+    {
+        "name": "pc_care_report",
+        "description": "Check disk usage, user cache size, startup apps, and top memory processes.",
+        "inputSchema": {"type": "object", "properties": {}, "required": []}
+    },
+    {
+        "name": "check_system_updates",
+        "description": "Read-only check for available OS package updates.",
+        "inputSchema": {"type": "object", "properties": {}, "required": []}
+    },
+    {
+        "name": "read_clipboard",
+        "description": "Read current desktop clipboard text when requested.",
+        "inputSchema": {"type": "object", "properties": {}, "required": []}
+    },
+    {
+        "name": "switch_audio_output",
+        "description": "Switch PipeWire default audio output device by name/query.",
+        "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}
+    },
+    {
         "name": "run_shell_command",
         "description": "Execute a shell command on the host machine (with optional passwordless sudo) and return verified output.",
         "inputSchema": {
@@ -489,40 +611,6 @@ TOOLS = [
                 "use_sudo": {"type": "boolean", "description": "Whether to prepend sudo -n"}
             },
             "required": ["command"]
-        }
-    },
-    {
-        "name": "open_arduino_ide",
-        "description": "Launch Arduino IDE on Debian Linux (PATH, /opt, AppImage, Flatpak, or gtk-launch), optionally opening a specific .ino sketch file.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "sketch_path": {"type": "string", "description": "Optional path to a .ino sketch file"}
-            },
-            "required": []
-        }
-    },
-    {
-        "name": "detect_arduino_esp32_ports",
-        "description": "Identify connected Debian Linux serial ports (/dev/ttyUSB*, /dev/ttyACM*) for ESP32 and Arduino boards (CP210x, CH340, FTDI, Espressif USB, Arduino USB).",
-        "inputSchema": {
-            "type": "object",
-            "properties": {},
-            "required": []
-        }
-    },
-    {
-        "name": "write_arduino_sketch",
-        "description": "Generate or save an Arduino/ESP32 .ino sketch in ~/Arduino/<SketchName>/<SketchName>.ino, detect the serial port, and open it in Arduino IDE.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "prompt_or_code": {"type": "string", "description": "Natural language description of the sketch or raw Arduino C++ code"},
-                "board": {"type": "string", "description": "Target board: 'auto', 'ESP32', or 'Arduino'"},
-                "sketch_name": {"type": "string", "description": "Optional sketch folder/file name"},
-                "open_in_ide": {"type": "boolean", "description": "Whether to open the saved .ino file in Arduino IDE (default true)"}
-            },
-            "required": ["prompt_or_code"]
         }
     }
 ]
@@ -671,23 +759,70 @@ def handle_call(name, args):
         return hc.manage_service(args.get("service", ""), args.get("action", "status"))
     elif name == "run_shell_command":
         return hc.run_shell_command(args.get("command", ""), use_sudo=bool(args.get("use_sudo", False)))
-    elif name == "open_arduino_ide":
-        import arduino_ide as _aide
-        return _aide.open_arduino_ide(args.get("sketch_path", ""))
-    elif name == "detect_arduino_esp32_ports":
-        import arduino_ide as _aide
-        return {
-            "summary": _aide.get_arduino_ports_summary(),
-            "ports": _aide.detect_arduino_esp32_ports(),
-        }
-    elif name == "write_arduino_sketch":
-        import arduino_ide as _aide
-        return _aide.write_arduino_sketch(
-            prompt_or_code=args.get("prompt_or_code", ""),
-            board=args.get("board", "auto"),
-            sketch_name=args.get("sketch_name", ""),
-            open_in_ide=bool(args.get("open_in_ide", True)),
-        )
+    elif name == "vision_guard_status":
+        import vision_guard as vg
+        return vg.guard.get_state()
+    elif name == "vision_guard_toggle":
+        import vision_guard as vg
+        return vg.guard.configure(args)
+    elif name == "vision_guard_check":
+        import vision_guard as vg
+        return vg.guard.check_now()
+    elif name == "vision_ask_question":
+        import vision_guard as vg
+        return vg.guard.ask_live_eyes(args.get("question", ""), speak=bool(args.get("speak", False)))
+    elif name == "vision_guard_enroll_owner":
+        import vision_guard as vg
+        return vg.guard.enroll_owner()
+    elif name == "pilot_describe_screen":
+        import pilot_mode as pm
+        return pm.describe_screen(args.get("question") or "Describe what is currently visible on this computer screen in 2 concise sentences.")
+    elif name == "pilot_run_task":
+        import pilot_mode as pm
+        return pm.run_pilot_task(args.get("task", ""))
+    elif name == "pilot_stop":
+        import pilot_mode as pm
+        return pm.stop_pilot()
+    elif name == "routine_create":
+        import pilot_mode as pm
+        return pm.create_routine(args.get("trigger", ""), args.get("actions", ""))
+    elif name == "routine_list":
+        import pilot_mode as pm
+        return pm.list_routines()
+    elif name == "routine_run":
+        import pilot_mode as pm
+        return pm.run_routine(args.get("trigger", "")) or "Routine not found."
+    elif name == "routine_delete":
+        import pilot_mode as pm
+        return pm.delete_routine(args.get("trigger", ""))
+    elif name == "calendar_list_events":
+        import agentic_engine as ae
+        return ae.list_events(limit=int(args.get("limit", 20)))
+    elif name == "calendar_create_event":
+        import agentic_engine as ae
+        return ae.create_event(args.get("title", ""), args.get("when", ""), notes=args.get("notes", ""), source="mcp")
+    elif name == "calendar_update_event":
+        import agentic_engine as ae
+        upd = {k: args[k] for k in ("title", "start_time", "notes") if args.get(k)}
+        return ae.update_event(int(args["event_id"]), upd) or {"error": "Event not found"}
+    elif name == "calendar_delete_event":
+        import agentic_engine as ae
+        return {"deleted": ae.delete_event(int(args["event_id"]))}
+    elif name == "morning_brief":
+        import openultron_features as ou
+        return ou.build_morning_digest()
+    elif name == "pc_care_report":
+        import openultron_features as ou
+        return ou.pc_care_report()
+    elif name == "check_system_updates":
+        import openultron_features as ou
+        return ou.check_system_updates()
+    elif name == "read_clipboard":
+        import openultron_features as ou
+        return ou.read_clipboard() or "Clipboard is empty."
+    elif name == "switch_audio_output":
+        import openultron_features as ou
+        return ou.switch_audio_sink(args.get("query", ""))
     else:
         raise ValueError(f"Unknown tool: {name}")
 

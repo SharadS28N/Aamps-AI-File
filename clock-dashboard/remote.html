@@ -462,6 +462,86 @@
       </div>
     </div>
 
+
+    <!-- JARVIS Vision Guard (Phone Camera + OpenCV) -->
+    <div class="card" id="r-vision-card" style="border-color:rgba(16,185,129,0.32);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+        <span class="card-label" style="display:flex;align-items:center;gap:6px;color:#c2b7a3;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+          VISION GUARD · PHONE CAMERA
+        </span>
+        <span id="vg-badge" style="font-size:10px;padding:2px 8px;border-radius:4px;background:rgba(148,163,184,0.16);color:#94a3b8;letter-spacing:0.12em;font-weight:600;">OFF</span>
+      </div>
+
+      <div style="display:flex;gap:8px;margin-bottom:8px;">
+        <button class="chip-btn" id="vg-toggle-btn" style="flex:1;justify-content:center;font-weight:600;border-color:rgba(16,185,129,0.45);color:#e2f8ef;">TURN ON</button>
+        <button class="chip-btn" id="vg-check-btn" style="flex:1;justify-content:center;">Analyze Now</button>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
+        <select id="vg-src-type" style="background:#0d0d0d;color:#e5e5e5;border:1px solid #2b2b2b;border-radius:8px;padding:7px 8px;font-size:11.5px;">
+          <option value="phone_url">Phone IP Webcam URL</option>
+          <option value="laptop">Laptop Webcam (/dev/video0)</option>
+        </select>
+        <select id="vg-sensitivity" style="background:#0d0d0d;color:#e5e5e5;border:1px solid #2b2b2b;border-radius:8px;padding:7px 8px;font-size:11.5px;">
+          <option value="low">Sensitivity: Low</option>
+          <option value="medium" selected>Sensitivity: Medium</option>
+          <option value="high">Sensitivity: High</option>
+        </select>
+      </div>
+
+      <input id="vg-src-url" type="text" placeholder="http://100.104.106.101:8080/shot.jpg" value="http://100.104.106.101:8080/shot.jpg" style="width:100%;box-sizing:border-box;background:#0d0d0d;color:#e5e5e5;border:1px solid #2b2b2b;border-radius:8px;padding:7px 9px;font-size:11.5px;margin-bottom:6px;" />
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:#aaa;cursor:pointer;">
+          <input type="checkbox" id="vg-speak" checked> Speak alerts aloud
+        </label>
+        <label style="display:flex;align-items:center;gap:5px;font-size:10.5px;color:#888;">
+          Cooldown
+          <input id="vg-cooldown" type="number" min="8" max="180" value="20" style="width:48px;background:#0d0d0d;color:#e5e5e5;border:1px solid #2b2b2b;border-radius:6px;padding:3px 5px;font-size:11px;" />s
+        </label>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px;">
+        <button class="chip-btn" id="vg-enroll-btn" style="justify-content:center;font-size:10.5px;">Enroll Face</button>
+        <button class="chip-btn" id="vg-clear-btn" style="justify-content:center;font-size:10.5px;">Clear Face</button>
+        <button class="chip-btn" id="vg-test-btn" style="justify-content:center;font-size:10.5px;">Test Alert</button>
+      </div>
+
+
+      <div style="display:flex;gap:6px;margin-bottom:8px;">
+        <input id="vg-ask-input" type="text" placeholder="Ask eyes: how many people? closest object?" style="flex:1;min-width:0;background:#0d0d0d;color:#e5e5e5;border:1px solid #2b2b2b;border-radius:8px;padding:7px 9px;font-size:11.5px;" />
+        <button class="chip-btn" id="vg-ask-btn" style="padding:7px 12px;border-color:rgba(16,185,129,0.45);color:#d1fae5;white-space:nowrap;">Ask Eyes</button>
+      </div>
+      <div id="vg-summary" style="font-size:11px;color:#c2b7a3;background:#0b0b0b;border:1px solid #1f1f1f;border-radius:8px;padding:8px 10px;line-height:1.4;margin-bottom:6px;">
+        Vision Guard is off (standby).
+      </div>
+      <div id="vg-meta" style="display:flex;justify-content:space-between;font-size:10px;color:#666;margin-bottom:6px;">
+        <span>Motion: <strong id="vg-motion" style="color:#bbb;">0.0%</strong></span>
+        <span>Owner: <strong id="vg-owner" style="color:#bbb;">Not Enrolled</strong></span>
+        <span>Alerts: <strong id="vg-alerts" style="color:#bbb;">0</strong></span>
+      </div>
+      <img id="vg-preview" alt="Vision Guard live snapshot" style="display:none;width:100%;border-radius:8px;border:1px solid #232323;max-height:220px;object-fit:cover;" />
+    </div>
+
+
+    <!-- Pilot Mode & Custom Routines Card -->
+    <div class="card" id="r-pilot-card" style="border-color:rgba(194,183,163,0.28);">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+        <span class="card-label" style="color:#c2b7a3;">PILOT MODE &amp; ROUTINES</span>
+        <span id="pm-badge" style="font-size:10px;padding:2px 8px;border-radius:4px;background:rgba(148,163,184,0.16);color:#94a3b8;letter-spacing:0.12em;">IDLE</span>
+      </div>
+      <input id="pm-task" type="text" placeholder="e.g. open youtube and set volume to 40" style="width:100%;box-sizing:border-box;background:#0d0d0d;color:#e5e5e5;border:1px solid #2b2b2b;border-radius:8px;padding:7px 9px;font-size:11.5px;margin-bottom:6px;" />
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px;">
+        <button class="chip-btn" id="pm-run-btn" style="justify-content:center;">Run Pilot</button>
+        <button class="chip-btn" id="pm-screen-btn" style="justify-content:center;">Read Screen</button>
+        <button class="chip-btn" id="pm-stop-btn" style="justify-content:center;border-color:rgba(239,68,68,0.45);color:#fecaca;">STOP</button>
+      </div>
+      <div id="pm-output" style="font-size:11px;color:#c2b7a3;background:#0b0b0b;border:1px solid #1f1f1f;border-radius:8px;padding:8px 10px;line-height:1.4;">
+        Pilot ready (banking &amp; password apps blocked).
+      </div>
+    </div>
+
     <!-- Collapsible Command Room Base Controls (Hidden by default for clean UX) -->
     <details class="card" id="r-cmdroom-card" style="border-color:rgba(194,183,163,0.22);">
       <summary style="list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;">
@@ -665,6 +745,99 @@
     $('btn-squad-3').onclick = () => apiPost('/api/command-room/event', { action: 'SQUAD_HIJACK', squad: 'squad3' });
     $('btn-squad-4').onclick = () => apiPost('/api/command-room/event', { action: 'SQUAD_HIJACK', squad: 'squad4' });
     $('btn-cmd-reset').onclick = () => apiPost('/api/command-room/event', { action: 'RESET' });
+
+
+    // === JARVIS Vision Guard (Phone Camera + OpenCV) ===
+    let vgEnabled = false;
+    function renderVisionState(st) {
+      if (!st || !st.config || !st.status) return;
+      const cfg = st.config, s = st.status;
+      vgEnabled = !!cfg.enabled;
+      const badge = $('vg-badge');
+      const mode = (s.mode || 'off').toUpperCase();
+      badge.textContent = mode;
+      if (mode === 'ALERT') { badge.style.background = 'rgba(239,68,68,0.22)'; badge.style.color = '#f87171'; }
+      else if (mode === 'WATCHING') { badge.style.background = 'rgba(16,185,129,0.2)'; badge.style.color = '#34d399'; }
+      else if (mode === 'ERROR') { badge.style.background = 'rgba(245,158,11,0.2)'; badge.style.color = '#fbbf24'; }
+      else { badge.style.background = 'rgba(148,163,184,0.16)'; badge.style.color = '#94a3b8'; }
+
+      const tbtn = $('vg-toggle-btn');
+      tbtn.textContent = vgEnabled ? 'TURN OFF' : 'TURN ON';
+      tbtn.style.background = vgEnabled ? 'rgba(239,68,68,0.18)' : 'rgba(16,185,129,0.16)';
+      tbtn.style.borderColor = vgEnabled ? 'rgba(239,68,68,0.45)' : 'rgba(16,185,129,0.45)';
+      tbtn.style.color = vgEnabled ? '#fecaca' : '#d1fae5';
+
+      if (document.activeElement !== $('vg-src-url') && cfg.source_url !== undefined) $('vg-src-url').value = cfg.source_url;
+      $('vg-src-type').value = cfg.source_type || 'phone_url';
+      $('vg-sensitivity').value = cfg.sensitivity || 'medium';
+      $('vg-speak').checked = !!cfg.speak_alerts;
+      if (document.activeElement !== $('vg-cooldown')) $('vg-cooldown').value = cfg.cooldown_sec || 20;
+
+      $('vg-summary').textContent = s.last_summary || 'Standby.';
+      $('vg-motion').textContent = (s.motion_pct || 0).toFixed(1) + '%';
+      $('vg-alerts').textContent = s.alerts_count || 0;
+      $('vg-owner').textContent = st.owner_enrolled ? (s.owner_match != null ? `Yes (${s.owner_match})` : 'Enrolled') : 'Not Enrolled';
+
+      const prev = $('vg-preview');
+      if (st.has_snapshot && (vgEnabled || prev.dataset.hasOnce === '1')) {
+        prev.dataset.hasOnce = '1';
+        prev.style.display = 'block';
+        prev.src = '/api/vision/snapshot.jpg?t=' + Date.now();
+      }
+    }
+    async function pollVision() {
+      try {
+        const res = await fetch('/api/vision/state', { cache: 'no-store' });
+        if (res.ok) renderVisionState(await res.json());
+      } catch (e) {}
+    }
+    function currentVgPayload(extra = {}) {
+      return Object.assign({
+        source_type: $('vg-src-type').value,
+        source_url: $('vg-src-url').value.trim(),
+        sensitivity: $('vg-sensitivity').value,
+        speak_alerts: $('vg-speak').checked,
+        cooldown_sec: parseInt($('vg-cooldown').value || '20', 10),
+      }, extra);
+    }
+    if ($('vg-toggle-btn')) {
+      $('vg-toggle-btn').onclick = async () => {
+        $('vg-summary').textContent = vgEnabled ? 'Shutting down Vision Guard...' : 'Starting Vision Guard...';
+        const res = await apiPost('/api/vision/config', currentVgPayload({ enabled: !vgEnabled }));
+        if (res && res.vision) renderVisionState(res.vision);
+      };
+      $('vg-check-btn').onclick = async () => {
+        $('vg-summary').textContent = 'Analyzing frame with OpenCV + Moondream...';
+        await apiPost('/api/vision/config', currentVgPayload());
+        const res = await apiPost('/api/vision/check', {});
+        if (res && res.state) renderVisionState(res.state);
+        else if (res && res.error) $('vg-summary').textContent = res.error;
+      };
+      $('vg-enroll-btn').onclick = async () => {
+        await apiPost('/api/vision/config', currentVgPayload());
+        const res = await apiPost('/api/vision/enroll', {});
+        if (res && res.state) renderVisionState(res.state);
+        else if (res && res.error) $('vg-summary').textContent = res.error;
+      };
+      $('vg-clear-btn').onclick = async () => {
+        const res = await apiPost('/api/vision/clear-owner', {});
+        if (res && res.state) renderVisionState(res.state);
+      };
+      $('vg-ask-btn').onclick = async () => {
+        const q = ($('vg-ask-input').value || 'How many people do you see, what objects are visible, and what is closest?').trim();
+        $('vg-summary').textContent = 'Looking through camera...';
+        await apiPost('/api/vision/config', currentVgPayload());
+        const res = await apiPost('/api/vision/ask', { question: q, speak: $('vg-speak').checked });
+        if (res && res.state) renderVisionState(res.state);
+        $('vg-summary').textContent = (res && res.ok) ? `${res.answer} (${res.engine}, ${res.source})` : ((res && res.error) || 'Failed.');
+      };
+      $('vg-test-btn').onclick = () => apiPost('/api/vision/test-alert', {});
+      $('vg-src-type').onchange = () => apiPost('/api/vision/config', currentVgPayload());
+      $('vg-sensitivity').onchange = () => apiPost('/api/vision/config', currentVgPayload());
+      $('vg-speak').onchange = () => apiPost('/api/vision/config', currentVgPayload());
+      pollVision();
+      setInterval(pollVision, 2500);
+    }
 
     $('btn-toggle-qr-cfg').onclick = () => {
       const p = $('r-qr-cfg-panel');

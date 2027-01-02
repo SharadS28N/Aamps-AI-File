@@ -2592,6 +2592,69 @@ def _execute_single_intent(user_text: str) -> Optional[str]:
     if re.search(r"^(?:please\s+)?(?:show|open|switch\s+to|display)\s+(?:the\s+)?(?:iot|lights?|ambient|esp32|vision|sensors?)(?:\s+(?:panel|screen|view|tab|dashboard))?\b", text):
         return set_night_clock_view("iot")
 
+    # 14b0. Local Screen Vision, Pilot Mode & Custom Routines (OpenUltron-class parity)
+    if re.search(r"(?:what'?s|what\s+is)\s+on\s+(?:my|the)\s+screen|describe\s+(?:my|the)\s+screen|read\s+(?:my|the)\s+screen", text):
+        import pilot_mode as _pm
+        sr = _pm.describe_screen()
+        return sr.get("description") or sr.get("error", "Could not analyze screen.")
+
+    if re.search(r"^(?:stop|abort|halt|cancel)\s+pilot(?:\s+mode)?$", text):
+        import pilot_mode as _pm
+        return _pm.stop_pilot()["message"]
+
+    pilot_m = re.match(r"^(?:pilot\s+mode[.,:]?\s+|pilot\s+)(.+)$", text)
+    if pilot_m:
+        import pilot_mode as _pm
+        pr = _pm.run_pilot_task(pilot_m.group(1).strip())
+        return pr.get("summary") or pr.get("error", "Pilot task finished.")
+
+    routine_mk = re.match(r"^when\s+i\s+say\s+([^,]+?)\s*,\s*(.+)$", text)
+    if routine_mk:
+        import pilot_mode as _pm
+        rr = _pm.create_routine(routine_mk.group(1).strip(), routine_mk.group(2).strip())
+        return rr.get("message") or rr.get("error", "Could not save routine.")
+
+    if re.search(r"^(?:list|show)\s+(?:my\s+)?routines?$", text):
+        import pilot_mode as _pm
+        rs = _pm.list_routines()
+        if not rs:
+            return "You have no custom routines saved yet."
+        return "Saved routines: " + "; ".join(f"{k} ({len(v)} steps)" for k, v in rs.items()) + "."
+
+    routine_del = re.match(r"^(?:delete|remove)\s+routine\s+(.+)$", text)
+    if routine_del:
+        import pilot_mode as _pm
+        dr = _pm.delete_routine(routine_del.group(1).strip())
+        return dr.get("message") or dr.get("error", "Routine not found.")
+
+    try:
+        import pilot_mode as _pm
+        _r_out = _pm.run_routine(text)
+        if _r_out:
+            return _r_out
+    except Exception:
+        pass
+
+    if re.search(r"(?:how\s+many\s+(?:people|persons?|humans?|faces?)|count\s+(?:the\s+)?(?:people|objects?)|what\s+(?:objects?|things?|items?)\s+(?:do\s+you\s+see|are\s+(?:there|visible|in\s+front))|closest\s+(?:object|person|thing|item)|what\s+(?:am\s+i|is\s+(?:he|she|someone))\s+holding|look\s+right\s+now|use\s+your\s+(?:live\s+)?eyes)", text):
+        import vision_guard as _vg
+        vres = _vg.guard.ask_live_eyes(user_text, speak=False)
+        if vres.get("ok"):
+            return vres["answer"]
+        return f"Live eyes unavailable: {vres.get('error', 'no camera')}"
+
+    if re.search(r"(?:turn\s+on|enable|start)\s+vision\s+guard", text):
+        import vision_guard as _vg
+        _vg.guard.configure({"enabled": True})
+        return "Vision Guard turned on and watching your camera."
+    if re.search(r"(?:turn\s+off|disable|stop|shutdown)\s+vision\s+guard", text):
+        import vision_guard as _vg
+        _vg.guard.configure({"enabled": False})
+        return "Vision Guard turned off."
+    if re.search(r"(?:vision\s+guard\s+status|camera\s+guard\s+status)", text):
+        import vision_guard as _vg
+        st = _vg.guard.get_state()
+        return f"Vision Guard is {st['status']['mode']}. {st['status']['last_summary']}"
+
     # 14b2. Calendar / Events CRUD Fast-Path (SQLite local calendar via agentic_engine)
     if re.search(r"(?:list|show|what\s+are|check)\s+(?:my\s+)?(?:calendar\s+events?|upcoming\s+events?|scheduled\s+events?|meetings?)", text):
         import agentic_engine as _ae
